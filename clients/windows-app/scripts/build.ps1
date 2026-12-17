@@ -12,8 +12,8 @@
   and tauri-cli 2 (installed here with cargo if missing).
 
 .EXAMPLE
-  pwsh clients\windows-app\scripts\build.ps1 -HostPython "C:\Python313\python.exe"
-  pwsh clients\windows-app\scripts\build.ps1 -SkipBrain
+  powershell -ExecutionPolicy Bypass -File clients\windows-app\scripts\build.ps1 -HostPython "C:\Python313\python.exe"
+  powershell -ExecutionPolicy Bypass -File clients\windows-app\scripts\build.ps1 -SkipBrain
 #>
 param(
   [string] $HostPython = "python",
@@ -38,8 +38,18 @@ if ($SkipBrain -and (Test-Path -LiteralPath $Python)) {
 if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = "C:\ff-target" }
 Write-Host "cargo target: $env:CARGO_TARGET_DIR"
 
-$tauri = & cargo tauri --version 2>$null
-if ($LASTEXITCODE -ne 0 -or -not "$tauri".StartsWith("tauri-cli 2")) {
+# Windows PowerShell 5.1 turns a native command's redirected stderr into an
+# error under "Stop": ask with errors allowed.
+$tauri = ""
+try {
+  $ErrorActionPreference = "Continue"
+  $tauri = (& cargo tauri --version 2>&1 | Out-String).Trim()
+} catch {
+  $tauri = ""
+} finally {
+  $ErrorActionPreference = "Stop"
+}
+if (-not $tauri.StartsWith("tauri-cli 2")) {
   Write-Host "installing tauri-cli 2"
   cargo install tauri-cli --version "^2" --locked
   if ($LASTEXITCODE -ne 0) { throw "cannot install tauri-cli" }

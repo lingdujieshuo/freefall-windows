@@ -80,12 +80,12 @@
 
 - Rust（MSVC 工具链）和 Visual Studio 生成工具（“使用 C++ 的桌面开发”）
 - python.org 的 **Python 3.13**（用来给内置大脑安装依赖；安装包里带的是官方签名的嵌入式 Python）
-- PowerShell 7（`pwsh`）
+- Windows 自带的 PowerShell 即可（5.1 或 7 都行）
 
 ```powershell
 git clone https://github.com/lingdujieshuo/freefall-windows
 cd freefall-windows
-pwsh clients\windows-app\scripts\build.ps1 -HostPython "C:\Python313\python.exe"
+powershell -ExecutionPolicy Bypass -File clients\windows-app\scripts\build.ps1 -HostPython "C:\Python313\python.exe"
 ```
 
 脚本做两件事：
