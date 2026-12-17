@@ -85,7 +85,7 @@
 ```powershell
 git clone https://github.com/lingdujieshuo/freefall-windows
 cd freefall-windows
-powershell -ExecutionPolicy Bypass -File clients\windows-app\scripts\build.ps1 -HostPython "C:\Python313\python.exe"
+powershell -ExecutionPolicy Bypass -File clients\windows-app\scripts\build.ps1   # 自动找 Python 3.13，也可加 -HostPython 路径
 ```
 
 脚本做两件事：
