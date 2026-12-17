@@ -75,7 +75,7 @@ pub struct AppState {
     shortcuts: Mutex<(Option<Shortcut>, Option<Shortcut>)>,
     /// The mode and shared app picked in the panel, for the talk shortcut.
     choice: Mutex<(Option<String>, Option<String>)>,
-    /// The panel was hidden when a confirmation brought it up: hide it again after.
+    /// The panel stepped aside for a Drive task: show it again when it ends.
     rehide_after_confirm: std::sync::atomic::AtomicBool,
     /// A speech model download in progress (the brain's Python).
     speech_child: Mutex<Option<std::process::Child>>,
@@ -202,6 +202,14 @@ fn parse_mode(s: &str) -> Mode {
 
 fn task_options(st: &AppState, mode: Option<String>, private: Option<String>) -> Result<TaskOptions, String> {
     let settings = st.settings.lock().map_err(|_| "settings lock")?.clone();
+    // Freefall plans from screenshots: a LocModel model that cannot see
+    // images would only guess. Say so before anything runs.
+    if settings.vendor == "locmodel"
+        && let Some((_, url)) = settings.base_url_for_vendor()
+        && locmodel::vision(&url) == Some(false)
+    {
+        return Err("LocModel 里正在运行的模型不能看图，Freefall 要靠截图规划。请在 LocModel 里换一个带“看图”标签的模型（例如 Qwen3.6、Gemma 4，需带看图组件 mmproj），再试。".into());
+    }
     let mut slot = st.brain.lock().map_err(|_| "brain lock")?;
     if let Some(b) = slot.brain.as_mut()
         && let Some(why) = b.exited()
@@ -467,10 +475,8 @@ fn stop_task(st: tauri::State<'_, AppState>) {
 #[tauri::command]
 fn answer_confirm(app: AppHandle, st: tauri::State<'_, AppState>, confirm_id: String, approved: bool) {
     st.agent.answer(confirm_id, approved);
-    if st.rehide_after_confirm.swap(false, Ordering::SeqCst)
-        && let Some(w) = app.get_webview_window("main")
-    {
-        let _ = w.hide();
+    if let Some(c) = app.get_webview_window("confirm") {
+        hide_quietly(&c);
     }
 }
 
@@ -511,6 +517,56 @@ fn hide_from_capture(w: &WebviewWindow, hide: bool) {
     }
     #[cfg(not(windows))]
     let _ = (w, hide, platform::exclude_from_capture);
+}
+
+/// Show a window without taking the focus (Windows); elsewhere a plain show.
+fn show_quietly(w: &WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        platform::show_no_activate(h.0 as isize);
+        return;
+    }
+    let _ = w.show();
+}
+
+/// Hide a window shown with `show_quietly`.
+fn hide_quietly(w: &WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        platform::hide_window(h.0 as isize);
+        return;
+    }
+    let _ = w.hide();
+}
+
+/// The confirmation window: never focused, so a click on it leaves the
+/// keyboard focus where the agent works.
+fn create_confirm(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let w = WebviewWindowBuilder::new(app, "confirm", WebviewUrl::App("confirm.html".into()))
+        .title("Freefall 确认")
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .focusable(false)
+        .resizable(false)
+        .inner_size(400.0, 210.0)
+        .visible(false)
+        .build()?;
+    Ok(w)
+}
+
+/// Bottom right of the primary display, above the taskbar.
+fn place_confirm(w: &WebviewWindow) {
+    if let Ok(Some(m)) = w.primary_monitor() {
+        let scale = m.scale_factor();
+        let (mw, mh) = (m.size().width as f64, m.size().height as f64);
+        let (x, y) = (
+            m.position().x as f64 + mw - (400.0 + 24.0) * scale,
+            m.position().y as f64 + mh - (210.0 + 72.0) * scale,
+        );
+        let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+    }
 }
 
 /// A click-through, transparent window over the primary display that shows
@@ -580,23 +636,47 @@ fn on_agent_event(app: &AppHandle, ev: UiEvent) {
         .lock()
         .map(|s| s.overlay)
         .unwrap_or(true);
-    if let UiEvent::Confirm { .. } = &ev
-        && let Some(main) = app.get_webview_window("main")
-    {
-        // The question must be seen: bring the panel up.
-        let hidden = !main.is_visible().unwrap_or(true);
-        app.state::<AppState>()
-            .rehide_after_confirm
-            .store(hidden, Ordering::SeqCst);
-        let _ = main.unminimize();
-        let _ = main.show();
-        let _ = main.set_focus();
+    // Confirmations go to a small window that never takes the focus: the
+    // agent's next key must still reach the app it works in.
+    match &ev {
+        UiEvent::Confirm { .. } => {
+            if let Some(c) = app.get_webview_window("confirm") {
+                place_confirm(&c);
+                let _ = app.emit_to("confirm", "confirm-show", ev.clone());
+                show_quietly(&c);
+            }
+        }
+        UiEvent::ConfirmClosed { .. } | UiEvent::Finished { .. } => {
+            if let Some(c) = app.get_webview_window("confirm") {
+                hide_quietly(&c);
+            }
+        }
+        _ => {}
+    }
+    // Drive mode: the panel steps aside so the app the user was in gets the
+    // focus back (a click on Send had taken it), and returns afterwards.
+    let st = app.state::<AppState>();
+    match &ev {
+        UiEvent::Started { mode, .. } if mode == "drive" => {
+            if let Some(main) = app.get_webview_window("main")
+                && main.is_visible().unwrap_or(false)
+            {
+                st.rehide_after_confirm.store(true, Ordering::SeqCst);
+                let _ = main.hide();
+            }
+        }
+        UiEvent::Finished { .. } if st.rehide_after_confirm.swap(false, Ordering::SeqCst) => {
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.show();
+            }
+        }
+        _ => {}
     }
     let Some(overlay) = app.get_webview_window("overlay") else { return };
     match &ev {
         UiEvent::Started { .. } if show_overlay => {
             fit_overlay(&overlay);
-            let _ = overlay.show();
+            show_quietly(&overlay);
             let _ = overlay.set_ignore_cursor_events(true);
             let _ = app.emit_to("overlay", "overlay-reset", ());
         }
@@ -621,7 +701,7 @@ fn on_agent_event(app: &AppHandle, ev: UiEvent) {
                     && !st.agent.busy()
                     && let Some(o) = app.get_webview_window("overlay")
                 {
-                    let _ = o.hide();
+                    hide_quietly(&o);
                 }
             });
         }
@@ -780,6 +860,8 @@ pub fn run() {
             });
             build_tray(&handle)?;
             let overlay = create_overlay(&handle)?;
+            let confirm = create_confirm(&handle)?;
+            hide_from_capture(&confirm, true);
             if let Some(main) = handle.get_webview_window("main") {
                 hide_from_capture(&main, settings.hide_from_capture);
             }

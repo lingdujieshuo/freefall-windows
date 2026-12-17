@@ -9,6 +9,24 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+/// Whether the model llama.cpp serves at `base_url` can see images
+/// (`/props` → `modalities.vision`). None when the server does not say.
+pub fn vision(base_url: &str) -> Option<bool> {
+    let rest = base_url.strip_prefix("http://")?;
+    let authority = rest.split('/').next()?;
+    let addr: SocketAddr = authority.replace("localhost", "127.0.0.1").parse().ok()?;
+    if !addr.ip().is_loopback() {
+        return None;
+    }
+    let body = http_get(addr, "/props", Duration::from_millis(800)).ok()?;
+    vision_of(&body)
+}
+
+pub fn vision_of(props: &str) -> Option<bool> {
+    let v: serde_json::Value = serde_json::from_str(props).ok()?;
+    v.get("modalities")?.get("vision")?.as_bool()
+}
+
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct Found {
     /// What answered: llama.cpp, Strata or Magnitude.
@@ -17,6 +35,8 @@ pub struct Found {
     pub base_url: String,
     /// Model ids from /models (the running model first).
     pub models: Vec<String>,
+    /// The model can see images (llama.cpp's /props); None: not reported.
+    pub vision: Option<bool>,
 }
 
 /// Where LocModel's engines listen, in the order they are tried.
@@ -36,10 +56,13 @@ pub fn detect() -> Vec<Found> {
                 let addr = SocketAddr::from(([127, 0, 0, 1], port));
                 let body = http_get(addr, &format!("{prefix}/models"), Duration::from_millis(800)).ok()?;
                 let models = model_ids(&body)?;
+                let base_url = format!("http://127.0.0.1:{port}{prefix}");
+                let vision = if engine == "llama.cpp" { vision(&base_url) } else { None };
                 Some(Found {
                     engine,
-                    base_url: format!("http://127.0.0.1:{port}{prefix}"),
+                    base_url,
                     models,
+                    vision,
                 })
             })
         })
@@ -72,11 +95,8 @@ fn http_get(addr: SocketAddr, path: &str, timeout: Duration) -> Result<String, S
     let mut s = TcpStream::connect_timeout(&addr, timeout).map_err(|e| e.to_string())?;
     s.set_read_timeout(Some(timeout * 2)).map_err(|e| e.to_string())?;
     s.set_write_timeout(Some(timeout)).map_err(|e| e.to_string())?;
-    write!(
-        s,
-        "GET {path} HTTP/1.1\r\nHost: {addr}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
-    )
-    .map_err(|e| e.to_string())?;
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nAccept: application/json\r\nConnection: close\r\n\r\n");
+    s.write_all(request.as_bytes()).map_err(|e| e.to_string())?;
     let mut raw = Vec::new();
     s.take(4 << 20).read_to_end(&mut raw).map_err(|e| e.to_string())?;
     parse_response(&raw)
@@ -131,6 +151,14 @@ mod tests {
     }
 
     #[test]
+    fn reads_whether_the_model_sees_images() {
+        assert_eq!(vision_of(r#"{"modalities":{"vision":true,"audio":false}}"#), Some(true));
+        assert_eq!(vision_of(r#"{"modalities":{"vision":false}}"#), Some(false));
+        assert_eq!(vision_of(r#"{"default_generation_settings":{}}"#), None);
+        assert_eq!(vision("http://10.0.0.2:8686/v1"), None, "loopback only");
+    }
+
+    #[test]
     fn parses_plain_and_chunked_responses() {
         let plain = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
         assert_eq!(parse_response(plain).unwrap(), "{}");
@@ -145,17 +173,32 @@ mod tests {
         // Only if 8695 (the last llama.cpp candidate) is free here.
         let Ok(l) = TcpListener::bind("127.0.0.1:8695") else { return };
         let t = std::thread::spawn(move || {
-            if let Ok((mut c, _)) = l.accept() {
-                let mut buf = [0u8; 1024];
-                let _ = c.read(&mut buf);
-                let body = r#"{"data":[{"id":"qwen3.6-vl"}]}"#;
-                let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+            for _ in 0..2 {
+                if let Ok((mut c, _)) = l.accept() {
+                    let mut req = Vec::new();
+                    let mut buf = [0u8; 1024];
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        let n = c.read(&mut buf).unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        req.extend_from_slice(&buf[..n]);
+                    }
+                    let body = if String::from_utf8_lossy(&req).starts_with("GET /props") {
+                        r#"{"modalities":{"vision":true}}"#
+                    } else {
+                        r#"{"data":[{"id":"qwen3.6-vl"}]}"#
+                    };
+                    let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+                }
             }
         });
         let found = detect();
         t.join().unwrap();
         assert!(
-            found.iter().any(|f| f.base_url == "http://127.0.0.1:8695/v1" && f.models == ["qwen3.6-vl"]),
+            found
+                .iter()
+                .any(|f| f.base_url == "http://127.0.0.1:8695/v1" && f.models == ["qwen3.6-vl"] && f.vision == Some(true)),
             "{found:?}"
         );
     }

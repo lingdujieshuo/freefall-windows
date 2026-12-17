@@ -3,6 +3,7 @@ server that speaks /v1/chat/completions. OpenRouter subclasses this."""
 
 from __future__ import annotations
 
+import os
 from typing import AsyncIterator, Sequence
 from urllib.parse import urlsplit
 
@@ -18,6 +19,11 @@ OLLAMA_PORT = 11434
 # reads `think`. Ollama ignores fields it does not know, so both are sent and
 # whichever this Ollama version reads takes effect.
 OLLAMA_THINK_OFF = {"reasoning_effort": "none", "think": False}
+# Thinking off on a llama.cpp, vLLM or LM Studio server on this computer
+# (LocModel runs llama.cpp): Qwen-style chat templates read enable_thinking.
+# A thinking model otherwise spends the whole token budget thinking and the
+# planner gets no command line ("the planner returned no text").
+LOCAL_THINK_OFF = {"chat_template_kwargs": {"enable_thinking": False}}
 
 
 def build_payload(model: str, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
@@ -53,12 +59,14 @@ class OpenAICompatibleProvider:
         vendor: str | None = None,
         think_off: bool = False,
         reasoning_effort: str = "",
+        local_think_off: bool = False,
     ):
         if vendor:
             self.vendor = vendor
         # Ollama thinking models spend seconds thinking before the first
         # command line; off unless config keeps it on (is_ollama, create).
         self.think_off = think_off
+        self.local_think_off = local_think_off
         # Config reasoning_effort, only from create() below: the OpenRouter,
         # DeepSeek and Vercel subclasses build their own and never send it.
         self.reasoning_effort = reasoning_effort.strip()
@@ -79,6 +87,10 @@ class OpenAICompatibleProvider:
         p = build_payload(self.model, messages, images, max_tokens)
         if self.think_off:
             p.update(OLLAMA_THINK_OFF)
+        elif self.local_think_off:
+            p.update(LOCAL_THINK_OFF)
+            if self.reasoning_effort:
+                p["reasoning_effort"] = self.reasoning_effort
         elif self.reasoning_effort:
             p["reasoning_effort"] = self.reasoning_effort
         return p
@@ -128,15 +140,28 @@ def is_ollama(vendor: str, base_url: str) -> bool:
         return False
 
 
+def is_local_server(base_url: str) -> bool:
+    """A server on this computer (llama.cpp, LM Studio, vLLM...)."""
+    try:
+        return _is_loopback(urlsplit(base_url).hostname)
+    except ValueError:
+        return False
+
+
 def create(model: str, config, vendor: str = "openai-compatible") -> OpenAICompatibleProvider:
     key_vendor = vendor if vendor in config.key_envs else "openai-compatible"
     base_url = config.base_url(vendor)
-    think_off = is_ollama(vendor, base_url) and not config.ollama_think(model)
+    ollama = is_ollama(vendor, base_url)
+    think_off = ollama and not config.ollama_think(model)
+    local_think_off = (
+        not ollama and is_local_server(base_url) and os.environ.get("FREEFALL_LOCAL_THINK", "") != "1"
+    )
     return OpenAICompatibleProvider(
         model,
         config.api_key(key_vendor),
         base_url,
         vendor=vendor,
         think_off=think_off,
+        local_think_off=local_think_off,
         reasoning_effort=config.reasoning_effort,
     )

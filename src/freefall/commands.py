@@ -708,8 +708,14 @@ def coordinate_space(provider, override: str | None = None) -> str:
 def model_space(model: str) -> str:
     """Convention by model id, for adapters that serve many vendors' models."""
     model = model.lower()
-    # Qwen3-VL uses relative coordinates. Qwen2.5-VL uses pixels.
-    name = model.rsplit("/", 1)[-1]
+    # Qwen3-VL uses relative coordinates. Qwen2.5-VL uses pixels. The natively
+    # multimodal Qwen3.5 and later keep Qwen3-VL's 0-1000 grid. A local server
+    # (llama.cpp, LocModel) may name the model by its file path, \ included.
+    name = re.split(r"[/\\]", model)[-1]
     if re.match(r"qwen3-vl(?:$|[:-])", name):
+        return NORM1000
+    if re.search(r"(?:^|[^a-z0-9])qwen(?:3\.[5-9]|[4-9])", name) or re.search(
+        r"[/\\]qwen(?:3\.[5-9]|[4-9])", model
+    ):
         return NORM1000
     return NORM1000 if "gemini" in model else PIXELS

@@ -303,6 +303,7 @@ function fillSettings() {
   $("hideFromCapture").checked = s.hide_from_capture;
   $("driveAccepted").checked = s.drive_accepted;
   $("speechMirror").checked = s.speech_mirror;
+  $("coords").value = s.coords || "auto";
   loadSpeech();
   pendingKeys = {};
   renderKeys();
@@ -361,14 +362,18 @@ async function detectLocmodel() {
   btn.textContent = "检测中…";
   try {
     const found = await invoke("detect_locmodel");
-    const hit = found.find((f) => f.models.length) || found[0];
+    const hit = found.find((f) => f.models.length && f.vision !== false) || found.find((f) => f.models.length) || found[0];
     if (!hit) {
       toast("没检测到 LocModel：先打开 LocModel，在“运行”页启动一个模型，再点检测", 7000);
       return;
     }
     $("baseUrl").value = hit.base_url;
     $("model").value = hit.models[0] || "local";
-    toast(`已找到 LocModel（${hit.engine}）：${hit.models[0] || "模型"} · ${hit.base_url}，点“保存并重启大脑”生效`, 7000);
+    if (hit.vision === false) {
+      toast("已找到 LocModel，但正在运行的模型不能看图：Freefall 要靠截图操作，请在 LocModel 里换一个带“看图”标签的模型再检测。", 9000);
+    } else {
+      toast(`已找到 LocModel（${hit.engine}）：${hit.models[0] || "模型"} · ${hit.base_url}，点“保存并重启大脑”生效`, 7000);
+    }
   } catch (e) {
     toast(String(e));
   } finally {
@@ -444,6 +449,7 @@ async function saveSettings() {
     hide_from_capture: $("hideFromCapture").checked,
     drive_accepted: $("driveAccepted").checked,
     speech_mirror: $("speechMirror").checked,
+    coords: $("coords").value,
   };
   try {
     state = await invoke("save_settings", { payload: { settings: s, keys: pendingKeys } });

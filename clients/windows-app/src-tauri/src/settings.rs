@@ -90,6 +90,8 @@ pub struct Settings {
     pub hide_from_capture: bool,
     /// Download speech models through hf-mirror.com (mainland China).
     pub speech_mirror: bool,
+    /// How the planner writes X Y: auto (by model), pixels or norm1000.
+    pub coords: String,
 }
 
 impl Default for Settings {
@@ -109,6 +111,7 @@ impl Default for Settings {
             overlay: true,
             hide_from_capture: true,
             speech_mirror: false,
+            coords: "auto".into(),
         }
     }
 }
@@ -158,6 +161,9 @@ impl Settings {
             self.mode = "dry-run".into();
         }
         self.task_seconds = self.task_seconds.clamp(10, 1800);
+        if !matches!(self.coords.as_str(), "auto" | "pixels" | "norm1000") {
+            self.coords = "auto".into();
+        }
         for s in [&mut self.decider, &mut self.stt] {
             *s = s.trim().to_string();
         }
@@ -259,6 +265,7 @@ pub fn brain_toml(s: &Settings, data_dir: &Path, has_key: &dyn Fn(&str) -> bool,
     if !s.stt_language.trim().is_empty() {
         t.push_str(&format!("stt_language = {}\n", toml_str(s.stt_language.trim())));
     }
+    t.push_str(&format!("coordinate_space = {}\n", toml_str(&s.coords)));
     t.push_str(&format!("data_dir = {}\n", toml_str(&data_dir.to_string_lossy())));
     t.push_str(&format!("runs_dir = {}\n", toml_str(&data_dir.join("runs").to_string_lossy())));
     if let Some((vendor, url)) = s.base_url_for_vendor() {

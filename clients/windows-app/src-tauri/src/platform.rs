@@ -90,6 +90,31 @@ mod imp {
         })
     }
 
+    /// Show a window without taking the focus from the app the agent works in.
+    pub fn show_no_activate(hwnd: isize) {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            HWND_TOPMOST, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow,
+        };
+        let h = HWND(hwnd as *mut core::ffi::c_void);
+        // SAFETY: hwnd is a live top-level window of this process.
+        unsafe {
+            let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+            let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+        }
+    }
+
+    /// Hide a window shown with `show_no_activate` (Tauri's own state does
+    /// not know it is visible, so its hide would do nothing).
+    pub fn hide_window(hwnd: isize) {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, ShowWindow};
+        // SAFETY: hwnd is a live top-level window of this process.
+        unsafe {
+            let _ = ShowWindow(HWND(hwnd as *mut core::ffi::c_void), SW_HIDE);
+        }
+    }
+
     /// Keep a window out of every screen capture (the model never sees
     /// Freefall's own panel or overlay). Windows 10 2004 or later.
     pub fn exclude_from_capture(hwnd: isize, exclude: bool) -> Result<(), String> {
@@ -127,6 +152,8 @@ mod imp {
     }
 }
 
+#[cfg(windows)]
+pub use imp::{hide_window, show_no_activate};
 pub use imp::{exclude_from_capture, prepare, running_apps};
 
 #[cfg(test)]

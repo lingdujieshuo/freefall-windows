@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Freefall 确认</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    html, body { background: #151922; }
+    body { padding: 14px 16px; border: 1px solid #ff6a35; border-radius: 0; }
+    h3 { margin: 0 0 8px; font-size: 14px; }
+    .summary { font-size: 14px; }
+    .actions { justify-content: flex-end; }
+  </style>
+</head>
+<body>
+  <h3>⚠ Freefall 要做这一步，允许吗？</h3>
+  <p id="summary" class="summary"></p>
+  <div class="countdown"><div id="bar"></div></div>
+  <div class="actions">
+    <button id="no" class="ghost">拒绝</button>
+    <button id="yes" class="primary">允许</button>
+  </div>
+  <script src="confirm.js"></script>
+</body>
+</html>
