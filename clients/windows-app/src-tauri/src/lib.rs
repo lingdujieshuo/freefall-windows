@@ -9,6 +9,7 @@
 
 pub mod agent;
 pub mod brain;
+pub mod locmodel;
 pub mod owner;
 pub mod platform;
 pub mod secrets;
@@ -294,6 +295,30 @@ fn brain_log(st: tauri::State<'_, AppState>) -> Vec<String> {
         .ok()
         .and_then(|b| b.brain.as_ref().map(|b| b.lines()))
         .unwrap_or_default()
+}
+
+/// LocModel engines answering on this computer now.
+#[tauri::command]
+async fn detect_locmodel() -> Vec<locmodel::Found> {
+    tauri::async_runtime::spawn_blocking(locmodel::detect)
+        .await
+        .unwrap_or_default()
+}
+
+/// Open one of our own web pages in the default browser.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    const ALLOWED: &[&str] = &["https://locmodel.com", "https://github.com/lingdujieshuo/freefall-windows"];
+    if !ALLOWED.contains(&url.as_str()) {
+        return Err("not an allowed address".into());
+    }
+    #[cfg(windows)]
+    let r = std::process::Command::new("explorer").arg(&url).spawn();
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("open").arg(&url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(&url).spawn();
+    r.map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -701,6 +726,8 @@ pub fn run() {
             restart_brain_cmd,
             brain_log,
             list_apps,
+            detect_locmodel,
+            open_url,
             run_text,
             talk_start,
             talk_stop,

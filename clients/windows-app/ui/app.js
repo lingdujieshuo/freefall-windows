@@ -13,6 +13,7 @@ const MODE_HINTS = {
   drive: "接管：真实移动鼠标、点击和打字。你一动鼠标或键盘它就暂停，连按两次 Esc 停止一切。",
 };
 const VENDOR_NAMES = {
+  locmodel: "LocModel（本机模型，免费、不联网）",
   openrouter: "OpenRouter（一个 Key 用几百个模型）",
   openai: "OpenAI",
   anthropic: "Anthropic Claude",
@@ -24,6 +25,7 @@ const VENDOR_NAMES = {
   fake: "演示（不需要 Key，脚本化回答）",
 };
 const VENDOR_HINTS = {
+  locmodel: "先在 LocModel 里启动一个能看图的模型（带“看图”标签，例如 Qwen3.6、Gemma 4），再点“检测 LocModel”自动填好地址和模型。截图和对话都只在你的电脑上。",
   openrouter: "需要能看图的模型。",
   deepseek: "deepseek-v4-pro 不能看图，请选能看图的型号。",
   ollama: "先在本机运行 Ollama 并拉取一个视觉模型，例如 ollama pull qwen3-vl:8b。",
@@ -343,8 +345,31 @@ function onVendor(changed) {
     $("baseUrl").value = "";
   }
   $("baseUrlRow").classList.toggle("hidden", !(v && v.base_url));
+  $("locmodelRow").classList.toggle("hidden", id !== "locmodel");
   if (v && v.base_url) $("baseUrl").placeholder = v.base_url;
   $("vendorHint").textContent = VENDOR_HINTS[id] || "";
+}
+
+async function detectLocmodel() {
+  const btn = $("detectLocmodel");
+  btn.disabled = true;
+  btn.textContent = "检测中…";
+  try {
+    const found = await invoke("detect_locmodel");
+    const hit = found.find((f) => f.models.length) || found[0];
+    if (!hit) {
+      toast("没检测到 LocModel：先打开 LocModel，在“运行”页启动一个模型，再点检测", 7000);
+      return;
+    }
+    $("baseUrl").value = hit.base_url;
+    $("model").value = hit.models[0] || "local";
+    toast(`已找到 LocModel（${hit.engine}）：${hit.models[0] || "模型"} · ${hit.base_url}，点“保存并重启大脑”生效`, 7000);
+  } catch (e) {
+    toast(String(e));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "检测 LocModel";
+  }
 }
 
 async function saveSettings() {
@@ -414,7 +439,15 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("tabSettings").onclick = () => show($("viewSettings").classList.contains("hidden") ? "settings" : "task");
   $("backTask").onclick = () => show("task");
   $("saveSettings").onclick = saveSettings;
-  $("vendor").onchange = () => onVendor(true);
+  $("vendor").onchange = () => {
+    onVendor(true);
+    if ($("vendor").value === "locmodel") detectLocmodel();
+  };
+  $("detectLocmodel").onclick = detectLocmodel;
+  $("locmodelSite").onclick = (e) => {
+    e.preventDefault();
+    invoke("open_url", { url: "https://locmodel.com" }).catch(() => toast("请在浏览器打开 locmodel.com"));
+  };
   $("confirmYes").onclick = () => answer(true);
   $("confirmNo").onclick = () => answer(false);
   $("driveNo").onclick = () => $("driveModal").classList.add("hidden");

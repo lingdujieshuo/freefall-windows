@@ -20,6 +20,7 @@
 - **屏幕浮层**：一个小水滴飞到它要点的位置，并画出圈、箭头和高亮；浮层和面板都不会出现在发给模型的截图里。
 - **风险确认**：发送、删除、付款等步骤先弹窗问你，倒计时结束视为拒绝。
 - **随时停止**：连按两次 `Esc` 停止一切；你一动鼠标或键盘，接管模式立即暂停。
+- **LocModel 本机模型（默认）**：配合 [LocModel](https://locmodel.com) 在自己电脑上跑模型，截图和对话都不出电脑、不花钱；设置里一键“检测 LocModel”自动填好地址和模型。
 - **任意模型**：OpenRouter、OpenAI、Anthropic、Gemini、DeepSeek，或本机的 Ollama / LM Studio，以及任意 OpenAI 兼容接口（硅基流动、阿里百炼、vLLM 等）。
 - **Key 只存在 Windows 凭据管理器**里，只在启动“大脑”时交给它，不写入任何文件。
 
@@ -45,10 +46,11 @@
 ## 快速上手
 
 1. 打开 Freefall，右上角 ⚙ 进入设置。
-2. 选择**规划模型**并填 **API Key**（必须是能看图的模型）：
+2. 选择**规划模型**（必须是能看图的模型）：
+   - **本机免费（默认）：LocModel**。打开 [LocModel](https://locmodel.com)，在“运行”页启动一个带“看图”标签的模型（如 Qwen3.6、Gemma 4），回到 Freefall 设置里点“检测 LocModel”，不用填 Key。
    - 想省事：OpenRouter，一个 Key 用几百个模型，默认 `google/gemini-3.1-flash-lite`。
    - 用 DeepSeek：选 DeepSeek，填 `DEEPSEEK_API_KEY`（注意 `deepseek-v4-pro` 不能看图）。DeepSeek Key 也能做语音识别。
-   - 完全本地：装 Ollama，`ollama pull qwen3-vl:8b`，服务商选 Ollama。
+   - 也支持 Ollama（`ollama pull qwen3-vl:8b`）和 LM Studio。
    - 只想先看看能不能跑：服务商选“演示”，不需要 Key。
 3. **语音转文字**保持“自动”即可：有 OpenAI Key 用 OpenAI，否则有 DeepSeek Key 用 DeepSeek ASR，再否则用 Gemini；都没有就只能打字。
 4. 点“保存并重启大脑”，右上角变成绿色“就绪”。
@@ -91,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File clients\windows-app\scripts\build.ps1  
 脚本做两件事：
 
 1. `clients\windows-app\scripts\build-brain.ps1`：下载并校验 python.org 嵌入式 Python 3.13（SHA-256 固定、逐个校验签名），按哈希锁文件 `scripts\brain-lock-windows.txt` 安装依赖，放到 `clients\windows-app\src-tauri\brain\`。
-2. `cargo tauri build`：生成 NSIS 安装包，位置是 `C:\ff-target\release\bundle\nsis\Freefall_0.2.0_x64-setup.exe`（构建目录放在 `C:\ff-target`，避免 Windows 260 字符路径限制）。
+2. `cargo tauri build`：生成 NSIS 安装包，位置是 `C:\ff-target\release\bundle\nsis\Freefall_0.2.1_x64-setup.exe`（构建目录放在 `C:\ff-target`，避免 Windows 260 字符路径限制）。
 
 已经生成过大脑、只改了界面或 Rust 代码时：`build.ps1 -SkipBrain`。
 

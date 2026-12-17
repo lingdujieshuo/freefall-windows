@@ -143,3 +143,92 @@ fn tasks_run_against_the_real_brain() {
     drop(b);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A stand-in for LocModel's llama.cpp server: /v1/models and a streamed
+/// chat completion that answers with one `done` line.
+fn fake_locmodel() -> u16 {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for conn in l.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut c = conn;
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 65536];
+                // Read the header and the declared body.
+                loop {
+                    let n = c.read(&mut chunk).unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    if let Some(h) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&buf[..h]).to_ascii_lowercase();
+                        let len = head
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                            .unwrap_or(0);
+                        if buf.len() >= h + 4 + len {
+                            break;
+                        }
+                    }
+                }
+                let req = String::from_utf8_lossy(&buf);
+                if req.starts_with("GET") {
+                    let body = r#"{"object":"list","data":[{"id":"Qwen3.6-27B-Q4_K_M.gguf"}]}"#;
+                    let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                } else {
+                    let chunk = serde_json::json!({"id":"x","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"say \"本机模型收到\"\ndone \"ok\"\n"}}]});
+                    let sse = format!("data: {chunk}\n\ndata: [DONE]\n\n");
+                    let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sse}", sse.len());
+                }
+            });
+        }
+    });
+    port
+}
+
+#[test]
+fn locmodel_is_found_and_plans() {
+    if python().is_none() {
+        eprintln!("skipped: set FREEFALL_PYTHON");
+        return;
+    }
+    let port = fake_locmodel();
+    let dir = std::env::temp_dir().join(format!("ff-app-locmodel-{}", std::process::id()));
+    let settings = Settings {
+        base_url: format!("http://127.0.0.1:{port}/v1"),
+        model: "Qwen3.6-27B-Q4_K_M.gguf".into(),
+        stt: "off".into(),
+        ..Settings::default()
+    };
+    assert_eq!(settings.vendor, "locmodel");
+    let b = brain::start(&settings, &Secrets::new(), None, &dir).expect("brain starts");
+    let events = Arc::new(Mutex::new(Vec::<UiEvent>::new()));
+    let sink = events.clone();
+    let agent = Agent::spawn(Arc::new(move |e| sink.lock().unwrap().push(e)), Arc::new(platform::prepare));
+    let id = agent
+        .submit(
+            Request::Text("你好".into()),
+            TaskOptions {
+                brain_url: b.url.clone(),
+                owner_token: Some(b.token.clone()),
+                mode: Mode::DryRun,
+                private: None,
+                drive_consent: false,
+                seconds: 40,
+            },
+        )
+        .unwrap();
+    let evs = wait_finished(&events, id);
+    let (ok, reason) = finished(&evs, id);
+    eprintln!("{evs:#?}");
+    assert!(ok, "{reason}");
+    assert!(
+        evs.iter().any(|e| matches!(e, UiEvent::Say { text, .. } if text.contains("本机模型收到"))),
+        "the LocModel reply reached the panel"
+    );
+    drop(b);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 /// `env` is the variable the brain reads; empty for servers that need none.
 pub struct Vendor {
     pub id: &'static str,
+    /// The brain's vendor for this choice (LocModel speaks the OpenAI API).
+    pub brain: &'static str,
     pub env: &'static str,
     pub default_model: &'static str,
     /// Needs a base URL (a server on this computer or a compatible API).
@@ -17,20 +19,30 @@ pub struct Vendor {
 }
 
 pub const VENDORS: &[Vendor] = &[
-    Vendor { id: "openrouter", env: "OPENROUTER_API_KEY", default_model: "google/gemini-3.1-flash-lite", base_url: None },
-    Vendor { id: "openai", env: "OPENAI_API_KEY", default_model: "gpt-6.1-terra", base_url: None },
-    Vendor { id: "anthropic", env: "ANTHROPIC_API_KEY", default_model: "claude-haiku-5-5", base_url: None },
-    Vendor { id: "gemini", env: "GEMINI_API_KEY", default_model: "gemini-3.1-flash-lite", base_url: None },
-    Vendor { id: "deepseek", env: "DEEPSEEK_API_KEY", default_model: "deepseek-flash", base_url: None },
-    Vendor { id: "ollama", env: "", default_model: "qwen3-vl:8b", base_url: Some("http://localhost:11434/v1") },
-    Vendor { id: "lmstudio", env: "", default_model: "qwen3-vl-8b", base_url: Some("http://localhost:1234/v1") },
+    // LocModel (locmodel.com) runs llama.cpp on this computer with an
+    // OpenAI-compatible API, by default on 127.0.0.1:8686.
+    Vendor {
+        id: "locmodel",
+        brain: "openai-compatible",
+        env: "",
+        default_model: "local",
+        base_url: Some("http://127.0.0.1:8686/v1"),
+    },
+    Vendor { id: "openrouter", brain: "openrouter", env: "OPENROUTER_API_KEY", default_model: "google/gemini-3.1-flash-lite", base_url: None },
+    Vendor { id: "openai", brain: "openai", env: "OPENAI_API_KEY", default_model: "gpt-6.1-terra", base_url: None },
+    Vendor { id: "anthropic", brain: "anthropic", env: "ANTHROPIC_API_KEY", default_model: "claude-haiku-5-5", base_url: None },
+    Vendor { id: "gemini", brain: "gemini", env: "GEMINI_API_KEY", default_model: "gemini-3.1-flash-lite", base_url: None },
+    Vendor { id: "deepseek", brain: "deepseek", env: "DEEPSEEK_API_KEY", default_model: "deepseek-flash", base_url: None },
+    Vendor { id: "ollama", brain: "ollama", env: "", default_model: "qwen3-vl:8b", base_url: Some("http://localhost:11434/v1") },
+    Vendor { id: "lmstudio", brain: "lmstudio", env: "", default_model: "qwen3-vl-8b", base_url: Some("http://localhost:1234/v1") },
     Vendor {
         id: "openai-compatible",
+        brain: "openai-compatible",
         env: "OPENAI_COMPATIBLE_API_KEY",
         default_model: "",
         base_url: Some("http://localhost:8000/v1"),
     },
-    Vendor { id: "fake", env: "", default_model: "demo", base_url: None },
+    Vendor { id: "fake", brain: "fake", env: "", default_model: "demo", base_url: None },
 ];
 
 /// Every key the brain may read; the settings page shows one field each.
@@ -81,8 +93,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            vendor: "openrouter".into(),
-            model: "google/gemini-3.1-flash-lite".into(),
+            vendor: "locmodel".into(),
+            model: "local".into(),
             base_url: String::new(),
             decider: "local".into(),
             stt: "auto".into(),
@@ -163,7 +175,8 @@ impl Settings {
         } else {
             model
         };
-        format!("{}:{}", self.vendor, model)
+        let brain = vendor(&self.vendor).map_or(self.vendor.as_str(), |v| v.brain);
+        format!("{brain}:{model}")
     }
 
     /// The brain's `decider`.
@@ -200,7 +213,7 @@ impl Settings {
         let v = vendor(&self.vendor)?;
         let default = v.base_url?;
         let url = self.base_url.trim();
-        Some((v.id.to_string(), if url.is_empty() { default.to_string() } else { url.to_string() }))
+        Some((v.brain.to_string(), if url.is_empty() { default.to_string() } else { url.to_string() }))
     }
 }
 
@@ -269,13 +282,20 @@ mod tests {
             ..Settings::default()
         }
         .normalized();
-        assert_eq!((odd.vendor.as_str(), odd.mode.as_str(), odd.task_seconds), ("openrouter", "dry-run", 10));
+        assert_eq!((odd.vendor.as_str(), odd.mode.as_str(), odd.task_seconds), ("locmodel", "dry-run", 10));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn specs_for_the_brain() {
         let mut s = Settings::default();
+        assert_eq!(s.provider(), "openai-compatible:local", "LocModel by default");
+        assert_eq!(
+            s.base_url_for_vendor(),
+            Some(("openai-compatible".to_string(), "http://127.0.0.1:8686/v1".to_string()))
+        );
+        s.vendor = "openrouter".into();
+        s.model = "google/gemini-3.1-flash-lite".into();
         assert_eq!(s.provider(), "openrouter:google/gemini-3.1-flash-lite");
         s.decider = "same".into();
         assert_eq!(s.decider_spec(), "structured:openrouter:google/gemini-3.1-flash-lite");
