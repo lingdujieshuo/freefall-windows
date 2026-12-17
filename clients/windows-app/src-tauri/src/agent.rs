@@ -304,6 +304,8 @@ fn run_task(
     }
 
     // Answer the brain until the task ends.
+    let mut quiet_since = Instant::now();
+    let mut told_slow = false;
     let outcome = loop {
         if stop.load(Ordering::SeqCst) {
             break Ok("已停止".to_string());
@@ -316,6 +318,15 @@ fn run_task(
             break Ok("你按了两次 Esc，已全部停止".to_string());
         }
         let event = c.pump(Duration::from_millis(100))?;
+        if event.is_some() {
+            quiet_since = Instant::now();
+        } else if !told_slow && quiet_since.elapsed() >= Duration::from_secs(20) {
+            told_slow = true;
+            emit(UiEvent::Note {
+                id,
+                text: "模型 20 秒没有回应：本机大模型看一张截图可能要几十秒，请稍等；一直没反应就点右上角“就绪”看大脑日志。".into(),
+            });
+        }
         let end = seen.event(event.as_ref(), id, emit);
         seen.flush(&mut c, id, emit);
         if c.stopped() {

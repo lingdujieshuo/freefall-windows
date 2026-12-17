@@ -92,6 +92,9 @@ pub struct Settings {
     pub speech_mirror: bool,
     /// How the planner writes X Y: auto (by model), pixels or norm1000.
     pub coords: String,
+    /// The brain writes one local JSONL log per session (brain\runs), for
+    /// finding out why a task failed. Never sent anywhere.
+    pub log_sessions: bool,
 }
 
 impl Default for Settings {
@@ -112,6 +115,7 @@ impl Default for Settings {
             hide_from_capture: true,
             speech_mirror: false,
             coords: "auto".into(),
+            log_sessions: true,
         }
     }
 }
@@ -266,6 +270,7 @@ pub fn brain_toml(s: &Settings, data_dir: &Path, has_key: &dyn Fn(&str) -> bool,
         t.push_str(&format!("stt_language = {}\n", toml_str(s.stt_language.trim())));
     }
     t.push_str(&format!("coordinate_space = {}\n", toml_str(&s.coords)));
+    t.push_str(&format!("log_sessions = {}\n", s.log_sessions));
     t.push_str(&format!("data_dir = {}\n", toml_str(&data_dir.to_string_lossy())));
     t.push_str(&format!("runs_dir = {}\n", toml_str(&data_dir.join("runs").to_string_lossy())));
     if let Some((vendor, url)) = s.base_url_for_vendor() {

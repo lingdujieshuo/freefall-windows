@@ -104,6 +104,45 @@ mod imp {
         }
     }
 
+    static LAST_OTHER: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+    /// Remember the last foreground window of another program, so a Drive
+    /// task started from the panel can hand the focus back to it.
+    pub fn track_foreground() {
+        use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+        let own = std::process::id();
+        let _ = std::thread::Builder::new().name("freefall-foreground".into()).spawn(move || {
+            loop {
+                // SAFETY: plain queries of the foreground window.
+                unsafe {
+                    let h = GetForegroundWindow();
+                    if !h.0.is_null() {
+                        let mut pid = 0u32;
+                        GetWindowThreadProcessId(h, Some(&mut pid));
+                        if pid != 0 && pid != own {
+                            LAST_OTHER.store(h.0 as isize, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        });
+    }
+
+    /// Give the focus back to that window (true when it took it). The panel
+    /// stays where it is, behind it.
+    pub fn restore_foreground() -> bool {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{IsWindow, SetForegroundWindow};
+        let raw = LAST_OTHER.load(std::sync::atomic::Ordering::Relaxed);
+        if raw == 0 {
+            return false;
+        }
+        let h = HWND(raw as *mut core::ffi::c_void);
+        // SAFETY: IsWindow checks the handle is still a window first.
+        unsafe { IsWindow(Some(h)).as_bool() && SetForegroundWindow(h).as_bool() }
+    }
+
     /// Hide a window shown with `show_no_activate` (Tauri's own state does
     /// not know it is visible, so its hide would do nothing).
     pub fn hide_window(hwnd: isize) {
@@ -150,11 +189,17 @@ mod imp {
     pub fn exclude_from_capture(_hwnd: isize, _exclude: bool) -> Result<(), String> {
         Ok(())
     }
+
+    pub fn track_foreground() {}
+
+    pub fn restore_foreground() -> bool {
+        false
+    }
 }
 
 #[cfg(windows)]
 pub use imp::{hide_window, show_no_activate};
-pub use imp::{exclude_from_capture, prepare, running_apps};
+pub use imp::{exclude_from_capture, prepare, restore_foreground, running_apps, track_foreground};
 
 #[cfg(test)]
 mod tests {

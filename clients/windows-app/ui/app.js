@@ -304,6 +304,7 @@ function fillSettings() {
   $("driveAccepted").checked = s.drive_accepted;
   $("speechMirror").checked = s.speech_mirror;
   $("coords").value = s.coords || "auto";
+  $("logSessions").checked = s.log_sessions;
   loadSpeech();
   pendingKeys = {};
   renderKeys();
@@ -450,6 +451,7 @@ async function saveSettings() {
     drive_accepted: $("driveAccepted").checked,
     speech_mirror: $("speechMirror").checked,
     coords: $("coords").value,
+    log_sessions: $("logSessions").checked,
   };
   try {
     state = await invoke("save_settings", { payload: { settings: s, keys: pendingKeys } });

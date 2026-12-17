@@ -93,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File clients\windows-app\scripts\build.ps1  
 脚本做两件事：
 
 1. `clients\windows-app\scripts\build-brain.ps1`：下载并校验 python.org 嵌入式 Python 3.13（SHA-256 固定、逐个校验签名），按哈希锁文件 `scripts\brain-lock-windows.txt` 安装依赖，放到 `clients\windows-app\src-tauri\brain\`。
-2. `cargo tauri build`：生成 NSIS 安装包，位置是 `C:\ff-target\release\bundle\nsis\Freefall_0.2.2_x64-setup.exe`（构建目录放在 `C:\ff-target`，避免 Windows 260 字符路径限制）。
+2. `cargo tauri build`：生成 NSIS 安装包，位置是 `C:\ff-target\release\bundle\nsis\Freefall_0.2.3_x64-setup.exe`（构建目录放在 `C:\ff-target`，避免 Windows 260 字符路径限制）。
 
 已经生成过大脑、只改了界面或 Rust 代码时：`build.ps1 -SkipBrain`。
 

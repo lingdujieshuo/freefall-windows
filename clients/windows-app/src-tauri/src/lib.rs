@@ -75,8 +75,6 @@ pub struct AppState {
     shortcuts: Mutex<(Option<Shortcut>, Option<Shortcut>)>,
     /// The mode and shared app picked in the panel, for the talk shortcut.
     choice: Mutex<(Option<String>, Option<String>)>,
-    /// The panel stepped aside for a Drive task: show it again when it ends.
-    rehide_after_confirm: std::sync::atomic::AtomicBool,
     /// A speech model download in progress (the brain's Python).
     speech_child: Mutex<Option<std::process::Child>>,
 }
@@ -653,24 +651,15 @@ fn on_agent_event(app: &AppHandle, ev: UiEvent) {
         }
         _ => {}
     }
-    // Drive mode: the panel steps aside so the app the user was in gets the
-    // focus back (a click on Send had taken it), and returns afterwards.
-    let st = app.state::<AppState>();
-    match &ev {
-        UiEvent::Started { mode, .. } if mode == "drive" => {
-            if let Some(main) = app.get_webview_window("main")
-                && main.is_visible().unwrap_or(false)
-            {
-                st.rehide_after_confirm.store(true, Ordering::SeqCst);
-                let _ = main.hide();
-            }
-        }
-        UiEvent::Finished { .. } if st.rehide_after_confirm.swap(false, Ordering::SeqCst) => {
-            if let Some(main) = app.get_webview_window("main") {
-                let _ = main.show();
-            }
-        }
-        _ => {}
+    // Drive mode: a click on Send gave the panel the focus. Hand it back to
+    // the app the user was in; the panel stays open behind it.
+    if let UiEvent::Started { mode, .. } = &ev
+        && mode == "drive"
+        && app
+            .get_webview_window("main")
+            .is_some_and(|m| m.is_focused().unwrap_or(false))
+    {
+        platform::restore_foreground();
     }
     let Some(overlay) = app.get_webview_window("overlay") else { return };
     match &ev {
@@ -855,7 +844,6 @@ pub fn run() {
                 resource_dir,
                 shortcuts: Mutex::new((None, None)),
                 choice: Mutex::new((None, None)),
-                rehide_after_confirm: std::sync::atomic::AtomicBool::new(false),
                 speech_child: Mutex::new(None),
             });
             build_tray(&handle)?;
@@ -867,6 +855,7 @@ pub fn run() {
             }
             hide_from_capture(&overlay, true);
             register_shortcuts(&handle);
+            platform::track_foreground();
             restart_brain(&handle);
             Ok(())
         })
