@@ -1,0 +1,17 @@
+html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; pointer-events: none;
+  font: 13px/1.4 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+.hidden { display: none !important; }
+#ink { position: fixed; inset: 0; width: 100%; height: 100%; }
+.companion { position: fixed; left: 0; top: 0; transition: transform .35s cubic-bezier(.2,.8,.2,1); filter: drop-shadow(0 4px 10px rgba(0,0,0,.45)); }
+.companion svg { display: block; }
+.companion::after { content: ""; position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid #ff6a35; animation: ping 1.2s ease-out infinite; }
+@keyframes ping { from { transform: scale(.4); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
+.tag { position: absolute; left: 36px; top: 6px; white-space: nowrap; background: rgba(13,15,20,.92); color: #e8ebf2;
+  border: 1px solid #ff6a35; border-radius: 8px; padding: 2px 8px; font: 12px Consolas, "Cascadia Mono", monospace; max-width: 420px;
+  overflow: hidden; text-overflow: ellipsis; }
+.status { position: fixed; right: 24px; bottom: 64px; max-width: 420px; background: rgba(13,15,20,.94); color: #e8ebf2;
+  border: 1px solid #262c3a; border-left: 3px solid #ff6a35; border-radius: 12px; padding: 10px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.status .k { color: #8b93a7; font-size: 12px; }
+.shape { fill: none; stroke: #ff6a35; stroke-width: 3; filter: drop-shadow(0 0 6px rgba(255,106,53,.6)); }
+.shape.hl { fill: rgba(255,154,106,.12); }

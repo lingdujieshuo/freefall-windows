@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Freefall</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <img src="icon.png" alt="" class="logo">
+    <div class="brand">
+      <div class="name">Freefall</div>
+      <div class="sub">说话，它来点</div>
+    </div>
+    <button id="brainPill" class="pill" title="大脑状态，点击查看日志"><span class="dot"></span><span id="brainText">未启动</span></button>
+    <button id="tabSettings" class="icon-btn" title="设置">⚙</button>
+  </header>
+
+  <!-- 任务 -->
+  <main id="viewTask" class="view">
+    <section class="card">
+      <div class="label">模式</div>
+      <div class="seg" id="modeSeg">
+        <button data-mode="dry-run">演练</button>
+        <button data-mode="guide">指引</button>
+        <button data-mode="background">后台</button>
+        <button data-mode="drive">接管</button>
+      </div>
+      <p class="hint" id="modeHint"></p>
+      <div class="row">
+        <div class="label grow">共享范围</div>
+        <button id="refreshApps" class="link">刷新应用列表</button>
+      </div>
+      <select id="scope"></select>
+    </section>
+
+    <section id="timeline" class="timeline">
+      <div class="empty" id="emptyHint">
+        <p>告诉 Freefall 你想做什么，例如：</p>
+        <ul>
+          <li>“在记事本里写一段周报开头”</li>
+          <li>“打开设置，把屏幕亮度调高一点”</li>
+          <li>“这个页面上的下载按钮在哪？”（指引模式）</li>
+        </ul>
+        <p class="muted">默认是<b>演练</b>：只标出它会点哪里，不会真的动你的电脑。</p>
+      </div>
+    </section>
+
+    <section class="composer">
+      <textarea id="input" rows="2" placeholder="输入任务，Enter 发送，Shift+Enter 换行"></textarea>
+      <div class="actions">
+        <button id="mic" class="mic" title="按住说话">🎤 按住说话</button>
+        <button id="stop" class="danger" disabled>停止</button>
+        <button id="send" class="primary">发送</button>
+      </div>
+      <div class="foot" id="footHint"></div>
+    </section>
+  </main>
+
+  <!-- 设置 -->
+  <main id="viewSettings" class="view hidden">
+    <div class="row head">
+      <button id="backTask" class="link">← 返回</button>
+      <div class="grow"></div>
+      <button id="saveSettings" class="primary">保存并重启大脑</button>
+    </div>
+
+    <section class="card">
+      <h3>规划模型</h3>
+      <label>服务商
+        <select id="vendor"></select>
+      </label>
+      <label>模型 ID
+        <input id="model" placeholder="例如 google/gemini-3.1-flash-lite">
+      </label>
+      <label id="baseUrlRow">接口地址（Base URL）
+        <input id="baseUrl" placeholder="http://localhost:11434/v1">
+      </label>
+      <p class="hint" id="vendorHint"></p>
+    </section>
+
+    <section class="card">
+      <h3>API Key</h3>
+      <p class="hint">保存在 Windows 凭据管理器里，只在启动大脑时交给它，不写入任何文件。留空表示不修改；要删除请点“清除”。</p>
+      <div id="keys"></div>
+    </section>
+
+    <section class="card">
+      <h3>判断模型</h3>
+      <label>快速判断（是否在跟它说话、这一步完成了吗、这步危险吗）
+        <select id="decider">
+          <option value="local">本地规则（免费、离线）</option>
+          <option value="same">和规划模型相同（结构化输出）</option>
+          <option value="openai:gpt-6-luna">OpenAI Decisions（gpt-6-luna，需要 OpenAI Key）</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="card">
+      <h3>语音</h3>
+      <label>语音转文字
+        <select id="stt">
+          <option value="auto">自动（按已填的 Key 选择）</option>
+          <option value="openai:gpt-4o-mini-transcribe">OpenAI gpt-4o-mini-transcribe</option>
+          <option value="deepseek:asr">DeepSeek ASR</option>
+          <option value="gemini:gemini-3.1-flash-lite">Gemini</option>
+          <option value="whisper-local">本机 Whisper 服务（127.0.0.1:8178）</option>
+          <option value="off">关闭（只用打字）</option>
+        </select>
+      </label>
+      <label>说话语言（ISO 代码，中文填 zh）
+        <input id="sttLanguage" placeholder="zh">
+      </label>
+      <label>按住说话快捷键
+        <input id="talkShortcut" placeholder="Ctrl+Alt+Space">
+      </label>
+      <label>显示 / 隐藏面板快捷键
+        <input id="panelShortcut" placeholder="Ctrl+Alt+F">
+      </label>
+    </section>
+
+    <section class="card">
+      <h3>安全与显示</h3>
+      <label class="check"><input type="checkbox" id="overlay"> 在屏幕上显示它要点的位置</label>
+      <label class="check"><input type="checkbox" id="hideFromCapture"> 不让模型看到 Freefall 自己的窗口</label>
+      <label>单个任务最长运行（秒）
+        <input id="taskSeconds" type="number" min="10" max="1800">
+      </label>
+      <label class="check"><input type="checkbox" id="driveAccepted"> 允许“接管”模式（真实控制鼠标键盘）</label>
+      <p class="hint">关于：<span id="version"></span> · 基于开源项目 walidboulanouar/freefall（MIT）。</p>
+    </section>
+  </main>
+
+  <!-- 确认 -->
+  <div id="confirmModal" class="modal hidden">
+    <div class="sheet">
+      <h3>这一步需要你确认</h3>
+      <p id="confirmSummary" class="summary"></p>
+      <div class="countdown"><div id="confirmBar"></div></div>
+      <p class="hint">倒计时结束视为拒绝。</p>
+      <div class="actions">
+        <button id="confirmNo" class="ghost">拒绝</button>
+        <button id="confirmYes" class="primary">允许</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 接管模式说明 -->
+  <div id="driveModal" class="modal hidden">
+    <div class="sheet">
+      <h3>开启“接管”模式前请看完</h3>
+      <ul class="plain">
+        <li>Freefall 会<b>真实移动鼠标、点击和打字</b>，操作你屏幕上的任何东西。</li>
+        <li>你一动鼠标或键盘，它立即<b>暂停</b>；<b>连按两次 Esc</b> 停止一切。</li>
+        <li>发送、删除、付款等有风险的步骤会先弹窗问你，倒计时结束视为拒绝。</li>
+        <li>它看到的画面会发给你选的模型服务商。只想让它操作一个应用时，在“共享范围”里选那个应用。</li>
+        <li>以管理员身份运行的窗口在前台时，Windows 不会把 Esc 交给 Freefall：先点一下普通窗口。</li>
+      </ul>
+      <div class="actions">
+        <button id="driveNo" class="ghost">算了</button>
+        <button id="driveYes" class="danger">我明白，开启</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 日志 -->
+  <div id="logModal" class="modal hidden">
+    <div class="sheet wide">
+      <div class="row"><h3 class="grow">大脑日志</h3><button id="restartBrain" class="ghost">重启大脑</button><button id="logClose" class="link">关闭</button></div>
+      <pre id="logText"></pre>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
