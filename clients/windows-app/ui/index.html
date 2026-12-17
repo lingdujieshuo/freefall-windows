@@ -105,14 +105,23 @@
       <h3>语音</h3>
       <label>语音转文字
         <select id="stt">
-          <option value="auto">自动（按已填的 Key 选择）</option>
+          <option value="auto">自动（用 LocModel 等本机模型时只用本机语音识别）</option>
+          <option value="whisper:turbo">本机离线：Whisper Turbo（更准）</option>
+          <option value="whisper:small">本机离线：Whisper Small（更快）</option>
           <option value="openai:gpt-4o-mini-transcribe">OpenAI gpt-4o-mini-transcribe</option>
           <option value="deepseek:asr">DeepSeek ASR</option>
           <option value="gemini:gemini-3.1-flash-lite">Gemini</option>
-          <option value="whisper-local">本机 Whisper 服务（127.0.0.1:8178）</option>
+          <option value="whisper-local">自己运行的 whisper.cpp 服务（127.0.0.1:8178）</option>
           <option value="off">关闭（只用打字）</option>
         </select>
       </label>
+      <div class="sub-card">
+        <div class="row"><b class="grow">本机离线语音模型</b><span class="hint" style="margin:0">声音不出电脑，免费</span></div>
+        <div id="speechModels"></div>
+        <label class="check"><input type="checkbox" id="speechMirror"> 用国内镜像下载（hf-mirror.com，没有翻墙时勾上）</label>
+        <div id="speechProgress" class="progress hidden"><div id="speechBar"></div></div>
+        <p class="hint" id="speechHint">下载一次就能离线用，下载的每个文件都会校验 SHA-256。</p>
+      </div>
       <label>说话语言（ISO 代码，中文填 zh）
         <input id="sttLanguage" placeholder="zh">
       </label>

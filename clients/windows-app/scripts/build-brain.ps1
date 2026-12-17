@@ -202,4 +202,25 @@ if ($LASTEXITCODE -ne 0) { throw "the bundled brain does not import" }
 & $Python -I -B -c "import pywintypes, win32api, win32con, win32job, mcp.os.win32.utilities; print('pywin32 ok')"
 if ($LASTEXITCODE -ne 0) { throw "pywin32 as pruned does not import" }
 
+# On-device speech (the local-stt extra): ONNX Runtime needs the Visual C++
+# runtime's MSVCP140.dll and MSVCP140_1.dll, which the embeddable Python does
+# not ship and a clean Windows may not have. Copy Microsoft's signed copies
+# from this machine next to python.exe, where Windows looks first.
+foreach ($Dll in @("msvcp140.dll", "msvcp140_1.dll")) {
+  $From = Join-Path $env:SystemRoot "System32\$Dll"
+  if (-not (Test-Path -LiteralPath $From)) {
+    throw "$From is missing: install the Visual C++ Redistributable (x64) on this build machine"
+  }
+  $sig = Get-AuthenticodeSignature -LiteralPath $From
+  $cn = if ($sig.SignerCertificate) { $sig.SignerCertificate.GetNameInfo($SimpleName, $false) } else { "" }
+  if ($sig.Status -ne "Valid" -or -not $cn.StartsWith("Microsoft")) {
+    throw "$From is not signed by Microsoft (status $($sig.Status), signer '$cn')"
+  }
+  Copy-Item -LiteralPath $From -Destination (Join-Path $PyDir $Dll) -Force
+}
+& $Python -I -B -c "import onnxruntime, onnx_asr, numpy; print('on-device speech ok, onnxruntime', onnxruntime.__version__)"
+if ($LASTEXITCODE -ne 0) { throw "on-device speech (onnxruntime) does not import in the bundled brain" }
+& $Python -I -B -m freefall.cli speech-model status
+if ($LASTEXITCODE -ne 0) { throw "freefall speech-model status failed" }
+
 Write-Host "brain staged in $BrainDir"

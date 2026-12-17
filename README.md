@@ -52,7 +52,7 @@
    - 用 DeepSeek：选 DeepSeek，填 `DEEPSEEK_API_KEY`（注意 `deepseek-v4-pro` 不能看图）。DeepSeek Key 也能做语音识别。
    - 也支持 Ollama（`ollama pull qwen3-vl:8b`）和 LM Studio。
    - 只想先看看能不能跑：服务商选“演示”，不需要 Key。
-3. **语音转文字**保持“自动”即可：有 OpenAI Key 用 OpenAI，否则有 DeepSeek Key 用 DeepSeek ASR，再否则用 Gemini；都没有就只能打字。
+3. **语音**：设置 → 语音 → “本机离线语音模型”，下载 Whisper Small（250 MB）或 Whisper Turbo（1.1 GB，更准）。下载一次就能离线识别中文，声音不出电脑；没翻墙就勾上“用国内镜像下载”。语音转文字保持“自动”：用 LocModel 等本机模型时只用本机语音模型；用在线模型时优先用 OpenAI / DeepSeek / Gemini 的 Key，没有 Key 就用本机语音模型。
 4. 点“保存并重启大脑”，右上角变成绿色“就绪”。
 5. 回到主面板，选模式，输入任务或按住 `Ctrl+Alt+Space` 说话。
 
@@ -72,7 +72,7 @@
 ## 什么会离开你的电脑
 
 - 你选的模型服务商会收到：你的请求文字、共享范围内的截图（缩放后的 JPEG），以及私有模式下目标应用的控件列表（不含密码框内容）。
-- 语音转文字服务会收到你按住说话期间的录音（选“本机 Whisper 服务”则不离开电脑）。
+- 语音转文字：用本机离线语音模型时录音不离开电脑；选 OpenAI / DeepSeek / Gemini 时，它们会收到你按住说话期间的录音。
 - 判断模型选“本地规则”时不发送任何东西。
 - 本应用没有任何统计或遥测；Key 只在 Windows 凭据管理器和大脑进程的环境变量里。
 

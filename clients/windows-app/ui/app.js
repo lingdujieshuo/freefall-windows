@@ -235,7 +235,10 @@ function onAgent(ev) {
       setBusy(false);
       if (talking) talkStop();
       hideConfirm();
-      addItem("end" + (ev.ok ? "" : " bad"), ev.ok ? `— ${ev.reason} —` : `— ${ev.reason} —`);
+      addItem("end" + (ev.ok ? "" : " bad"), `— ${ev.reason} —`);
+      if (!ev.ok && /^audio|speech|whisper|transcri/i.test(ev.reason)) {
+        addItem("note", "语音识别还没配置好：打开 设置 → 语音，下载一个“本机离线语音模型”（免费、不联网），或填一个 OpenAI / DeepSeek Key。");
+      }
       break;
   }
 }
@@ -299,6 +302,8 @@ function fillSettings() {
   $("overlay").checked = s.overlay;
   $("hideFromCapture").checked = s.hide_from_capture;
   $("driveAccepted").checked = s.drive_accepted;
+  $("speechMirror").checked = s.speech_mirror;
+  loadSpeech();
   pendingKeys = {};
   renderKeys();
   onVendor(false);
@@ -372,6 +377,57 @@ async function detectLocmodel() {
   }
 }
 
+let speechBusy = false;
+
+async function loadSpeech() {
+  const box = $("speechModels");
+  const models = await invoke("speech_models").catch(() => []);
+  box.innerHTML = "";
+  for (const m of models) {
+    const row = el("div", "model-row");
+    row.appendChild(el("span", "name", m.label));
+    if (m.ready) {
+      row.appendChild(el("span", "ok", "✓ 已安装"));
+    } else {
+      const b = el("button", "ghost", "下载");
+      b.disabled = speechBusy;
+      b.onclick = () => installSpeech(m.spec);
+      row.appendChild(b);
+    }
+    box.appendChild(row);
+  }
+}
+
+async function installSpeech(spec) {
+  try {
+    await invoke("speech_install", { spec, mirror: $("speechMirror").checked });
+    speechBusy = true;
+    $("speechProgress").classList.remove("hidden");
+    $("speechHint").textContent = "正在下载 " + spec + "…（可以关掉设置页，下载会继续）";
+    loadSpeech();
+  } catch (e) {
+    toast(String(e));
+  }
+}
+
+function onSpeechProgress(p) {
+  $("speechBar").style.width = Math.round(p.progress * 100) + "%";
+  if (!p.done) {
+    $("speechHint").textContent = `正在下载 ${p.spec}… ${Math.round(p.progress * 100)}%`;
+    return;
+  }
+  speechBusy = false;
+  $("speechProgress").classList.add("hidden");
+  if (p.error) {
+    $("speechHint").textContent = "下载失败：" + p.error + (p.error.includes("Download failed") ? "（没翻墙请勾上“用国内镜像下载”再试）" : "");
+    toast("语音模型下载失败：" + p.error, 8000);
+  } else {
+    $("speechHint").textContent = "已安装，语音识别选“自动”就会用它（大脑正在重启）。";
+    toast("本机语音模型已安装，现在可以按住说话了");
+  }
+  loadSpeech();
+}
+
 async function saveSettings() {
   const s = {
     ...state.settings,
@@ -387,6 +443,7 @@ async function saveSettings() {
     overlay: $("overlay").checked,
     hide_from_capture: $("hideFromCapture").checked,
     drive_accepted: $("driveAccepted").checked,
+    speech_mirror: $("speechMirror").checked,
   };
   try {
     state = await invoke("save_settings", { payload: { settings: s, keys: pendingKeys } });
@@ -478,6 +535,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     renderBrain(e.payload);
   });
   await listen("toast", (e) => toast(String(e.payload), 6000));
+  await listen("speech-progress", (e) => onSpeechProgress(e.payload));
   await listen("talk-shortcut", (e) => {
     // The shortcut started or ended a recording in the Rust side.
     talking = !!e.payload;

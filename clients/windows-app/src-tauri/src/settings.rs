@@ -88,6 +88,8 @@ pub struct Settings {
     pub overlay: bool,
     /// Keep Freefall's own windows out of what the model sees.
     pub hide_from_capture: bool,
+    /// Download speech models through hf-mirror.com (mainland China).
+    pub speech_mirror: bool,
 }
 
 impl Default for Settings {
@@ -106,6 +108,7 @@ impl Default for Settings {
             task_seconds: 180,
             overlay: true,
             hide_from_capture: true,
+            speech_mirror: false,
         }
     }
 }
@@ -187,15 +190,25 @@ impl Settings {
         }
     }
 
-    /// The brain's `stt`, given which keys are set. `auto` picks the first
-    /// hosted speech-to-text the user has a key for; with none, voice is off
-    /// and only typing works.
-    pub fn stt_spec(&self, has_key: &dyn Fn(&str) -> bool) -> String {
+    /// A planner on this computer: its screenshots never leave it, so voice
+    /// should not either.
+    pub fn local_planner(&self) -> bool {
+        matches!(self.vendor.as_str(), "locmodel" | "ollama" | "lmstudio")
+    }
+
+    /// The brain's `stt`. `auto`: with a planner on this computer, an
+    /// installed on-device model (else voice is off); with a hosted planner,
+    /// the first hosted speech-to-text the user has a key for, then an
+    /// on-device model. `local` is the best installed on-device model.
+    pub fn stt_spec(&self, has_key: &dyn Fn(&str) -> bool, local: Option<&str>) -> String {
         if self.stt != "auto" {
             return self.stt.clone();
         }
         if self.vendor == "fake" {
             return "fake:search".into();
+        }
+        if self.local_planner() {
+            return local.unwrap_or("off").to_string();
         }
         if has_key("OPENAI_API_KEY") {
             "openai:gpt-4o-mini-transcribe".into()
@@ -204,7 +217,7 @@ impl Settings {
         } else if has_key("GEMINI_API_KEY") {
             "gemini:gemini-3.1-flash-lite".into()
         } else {
-            "off".into()
+            local.unwrap_or("off").to_string()
         }
     }
 
@@ -237,12 +250,12 @@ fn toml_str(s: &str) -> String {
 
 /// The brain's config file for these settings. Keys are never written here:
 /// the brain reads them from its environment.
-pub fn brain_toml(s: &Settings, data_dir: &Path, has_key: &dyn Fn(&str) -> bool) -> String {
+pub fn brain_toml(s: &Settings, data_dir: &Path, has_key: &dyn Fn(&str) -> bool, local_stt: Option<&str>) -> String {
     let mut t = String::new();
     t.push_str("# Written by Freefall for Windows. Changes are overwritten from Settings.\n");
     t.push_str(&format!("provider = {}\n", toml_str(&s.provider())));
     t.push_str(&format!("decider = {}\n", toml_str(&s.decider_spec())));
-    t.push_str(&format!("stt = {}\n", toml_str(&s.stt_spec(has_key))));
+    t.push_str(&format!("stt = {}\n", toml_str(&s.stt_spec(has_key, local_stt))));
     if !s.stt_language.trim().is_empty() {
         t.push_str(&format!("stt_language = {}\n", toml_str(s.stt_language.trim())));
     }
@@ -301,10 +314,16 @@ mod tests {
         assert_eq!(s.decider_spec(), "structured:openrouter:google/gemini-3.1-flash-lite");
         let none = |_: &str| false;
         let deepseek = |k: &str| k == "DEEPSEEK_API_KEY";
-        assert_eq!(s.stt_spec(&none), "off");
-        assert_eq!(s.stt_spec(&deepseek), "deepseek:asr");
+        assert_eq!(s.stt_spec(&none, None), "off");
+        assert_eq!(s.stt_spec(&deepseek, None), "deepseek:asr");
+        assert_eq!(s.stt_spec(&none, Some("whisper:small")), "whisper:small");
+        let mut local = Settings::default();
+        assert_eq!(local.stt_spec(&deepseek, Some("whisper:turbo")), "whisper:turbo", "LocModel keeps voice here");
+        assert_eq!(local.stt_spec(&deepseek, None), "off", "never a hosted service with a local planner");
+        local.stt = "deepseek:asr".into();
+        assert_eq!(local.stt_spec(&none, None), "deepseek:asr", "unless the user picks one");
         s.stt = "whisper-local".into();
-        assert_eq!(s.stt_spec(&none), "whisper-local");
+        assert_eq!(s.stt_spec(&none, None), "whisper-local");
         s.vendor = "ollama".into();
         s.model = String::new();
         assert_eq!(s.provider(), "ollama:qwen3-vl:8b");
@@ -322,7 +341,7 @@ mod tests {
             base_url: "https://api.siliconflow.cn/v1".into(),
             ..Settings::default()
         };
-        let t = brain_toml(&s, Path::new("C:\\Users\\me\\AppData\\Roaming\\ff"), &|_| true);
+        let t = brain_toml(&s, Path::new("C:\\Users\\me\\AppData\\Roaming\\ff"), &|_| true, None);
         assert!(t.contains("provider = \"openai-compatible:qwen\\\"vl\""), "{t}");
         assert!(t.contains("data_dir = \"C:\\\\Users\\\\me\\\\AppData\\\\Roaming\\\\ff\""), "{t}");
         assert!(t.contains("[base_urls]\n\"openai-compatible\" = \"https://api.siliconflow.cn/v1\""), "{t}");

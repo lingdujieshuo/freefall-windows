@@ -183,6 +183,14 @@ def models_root() -> Path:
     return Path.home() / ".freefall/models"
 
 
+def hf_endpoint() -> str:
+    """Where model files come from: Hugging Face, or a mirror of it named in
+    FREEFALL_HF_ENDPOINT (https only). Every file is still checked against
+    its pinned SHA-256, so a mirror cannot change what is installed."""
+    url = os.environ.get("FREEFALL_HF_ENDPOINT", "").strip().rstrip("/")
+    return url if url.startswith("https://") else "https://huggingface.co"
+
+
 def model_dir(spec: str) -> Path:
     return models_root() / MODELS[spec].folder
 
@@ -281,7 +289,7 @@ def install(
                 ok = any(p.is_file() and p.stat().st_size == size and save(read(p)) for p in sources)
                 if not ok:
                     with client.stream(
-                        "GET", f"https://huggingface.co/{model.repo}/resolve/{model.revision}/{remote}"
+                        "GET", f"{hf_endpoint()}/{model.repo}/resolve/{model.revision}/{remote}"
                     ) as resp:
                         resp.raise_for_status()
                         ok = save(resp.iter_bytes(CHUNK))
@@ -354,6 +362,15 @@ class Model:
             return ""
         # The loaded model is shared. Override its default only for this utterance.
         options = {"language": language_hint} if language_hint in MODELS[self.spec].languages else self.options
+        # Whisper detects the language by itself, which often misses on a
+        # short utterance: the user's stt_language (zh, ja ...) is more sure.
+        base = language_hint.split("-")[0].lower()
+        if MODELS[self.spec].kind == "whisper" and len(base) == 2 and base.isalpha():
+            try:
+                return str(self.asr.recognize(wave, sample_rate=RATE, language=base)).strip()
+            except Exception as exc:  # a code this Whisper does not know: detect instead
+                if type(exc).__name__ != "LanguageNotSupportedError":
+                    raise
         return str(self.asr.recognize(wave, sample_rate=RATE, **options)).strip()
 
 

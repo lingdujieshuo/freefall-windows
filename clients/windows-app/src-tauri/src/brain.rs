@@ -68,7 +68,7 @@ pub fn start(s: &Settings, secrets: &Secrets, resource_dir: Option<&Path>, data_
     std::fs::create_dir_all(data_dir).map_err(|e| format!("cannot create {}: {e}", data_dir.display()))?;
     let has_key = |k: &str| secrets.has(k);
     let config = data_dir.join("brain.toml");
-    std::fs::write(&config, settings::brain_toml(s, &data_dir.join("brain"), &has_key))
+    std::fs::write(&config, settings::brain_toml(s, &data_dir.join("brain"), &has_key, crate::speech::best_ready()))
         .map_err(|e| format!("cannot write {}: {e}", config.display()))?;
 
     let (python, bundled) = find_python(resource_dir);
@@ -90,7 +90,8 @@ pub fn start(s: &Settings, secrets: &Secrets, resource_dir: Option<&Path>, data_
         .env("FREEFALL_EXIT_WITH_APP", "1")
         .env("FREEFALL_OWNER_TOKEN", &token)
         .env("PYTHONIOENCODING", "utf-8")
-        .env("PYTHONUTF8", "1");
+        .env("PYTHONUTF8", "1")
+        .env_remove("FREEFALL_HF_ENDPOINT");
     for name in settings::KEY_ENVS {
         cmd.env_remove(name);
         if let Some(v) = secrets.get(name) {

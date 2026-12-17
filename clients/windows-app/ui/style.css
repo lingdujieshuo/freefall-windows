@@ -130,3 +130,11 @@ pre { background: #090b0f; border-radius: 8px; padding: 10px; max-height: 60vh; 
 
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-thumb { background: #2a3040; border-radius: 8px; }
+
+.sub-card { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 10px; }
+.sub-card .row { margin-top: 6px; }
+.model-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.model-row .name { flex: 1; }
+.model-row .ok { color: var(--ok); font-size: 12px; }
+.progress { height: 6px; background: #0d0f14; border-radius: 6px; margin-top: 10px; overflow: hidden; }
+.progress div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }

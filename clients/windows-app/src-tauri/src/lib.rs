@@ -14,6 +14,7 @@ pub mod owner;
 pub mod platform;
 pub mod secrets;
 pub mod settings;
+pub mod speech;
 pub mod voice;
 
 use std::collections::HashMap;
@@ -76,6 +77,8 @@ pub struct AppState {
     choice: Mutex<(Option<String>, Option<String>)>,
     /// The panel was hidden when a confirmation brought it up: hide it again after.
     rehide_after_confirm: std::sync::atomic::AtomicBool,
+    /// A speech model download in progress (the brain's Python).
+    speech_child: Mutex<Option<std::process::Child>>,
 }
 
 #[derive(Serialize)]
@@ -295,6 +298,80 @@ fn brain_log(st: tauri::State<'_, AppState>) -> Vec<String> {
         .ok()
         .and_then(|b| b.brain.as_ref().map(|b| b.lines()))
         .unwrap_or_default()
+}
+
+#[tauri::command]
+fn speech_models() -> Vec<speech::ModelView> {
+    speech::list()
+}
+
+#[derive(Serialize, Clone)]
+struct SpeechProgress {
+    spec: String,
+    progress: f64,
+    done: bool,
+    error: Option<String>,
+}
+
+/// Download an on-device speech model with the brain's own installer (every
+/// file hash-checked). Progress arrives as `speech-progress` events.
+#[tauri::command]
+fn speech_install(
+    app: AppHandle,
+    st: tauri::State<'_, AppState>,
+    spec: String,
+    mirror: Option<bool>,
+) -> Result<(), String> {
+    if st.speech_child.lock().map_err(|_| "lock")?.is_some() {
+        return Err("已经在下载语音模型了".into());
+    }
+    let mirror = mirror.unwrap_or_else(|| st.settings.lock().map(|s| s.speech_mirror).unwrap_or(false));
+    let (python, bundled) = brain::find_python(st.resource_dir.as_deref());
+    std::thread::spawn(move || {
+        let st = app.state::<AppState>();
+        let send = |progress: f64, done: bool, error: Option<String>| {
+            let _ = app.emit(
+                "speech-progress",
+                SpeechProgress {
+                    spec: spec.clone(),
+                    progress,
+                    done,
+                    error,
+                },
+            );
+        };
+        send(0.0, false, None);
+        let result = speech::install(
+            &python,
+            bundled,
+            &spec,
+            mirror,
+            |line| {
+                if let speech::InstallLine::Progress(p) = line {
+                    send(p, false, None);
+                }
+            },
+            &st.speech_child,
+        );
+        match result {
+            Ok(()) => {
+                send(1.0, true, None);
+                // "auto" speech-to-text picks the new model at the next start.
+                restart_brain(&app);
+            }
+            Err(e) => send(0.0, true, Some(e)),
+        }
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn speech_cancel(st: tauri::State<'_, AppState>) {
+    if let Ok(mut c) = st.speech_child.lock()
+        && let Some(child) = c.as_mut()
+    {
+        let _ = child.kill();
+    }
 }
 
 /// LocModel engines answering on this computer now.
@@ -699,6 +776,7 @@ pub fn run() {
                 shortcuts: Mutex::new((None, None)),
                 choice: Mutex::new((None, None)),
                 rehide_after_confirm: std::sync::atomic::AtomicBool::new(false),
+                speech_child: Mutex::new(None),
             });
             build_tray(&handle)?;
             let overlay = create_overlay(&handle)?;
@@ -727,6 +805,9 @@ pub fn run() {
             brain_log,
             list_apps,
             detect_locmodel,
+            speech_models,
+            speech_install,
+            speech_cancel,
             open_url,
             run_text,
             talk_start,
