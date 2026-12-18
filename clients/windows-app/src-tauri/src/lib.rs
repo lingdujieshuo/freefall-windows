@@ -264,6 +264,7 @@ fn save_settings(app: AppHandle, st: tauri::State<'_, AppState>, payload: SavePa
         }
     }
     let capture_result = apply_capture_settings(&app, &s);
+    apply_appearance(&app, &s);
     *st.settings.lock().map_err(|_| "settings lock")? = s;
     register_shortcuts(&app);
     restart_brain(&app);
@@ -785,15 +786,65 @@ fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, pressed: bool) {
     }
 }
 
-fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "显示面板", true, None::<&str>)?;
-    let stop = MenuItem::with_id(app, "stop", "停止当前任务", true, None::<&str>)?;
-    let restart = MenuItem::with_id(app, "restart", "重启大脑", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "退出 Freefall", true, None::<&str>)?;
+fn tray_menu(app: &AppHandle, language: &str) -> tauri::Result<Menu<tauri::Wry>> {
+    let labels = if language == "en" {
+        ["Show panel", "Stop task", "Restart engine", "Quit Freefall"]
+    } else {
+        ["显示面板", "停止当前任务", "重启大脑", "退出 Freefall"]
+    };
+    let show = MenuItem::with_id(app, "show", labels[0], true, None::<&str>)?;
+    let stop = MenuItem::with_id(app, "stop", labels[1], true, None::<&str>)?;
+    let restart = MenuItem::with_id(app, "restart", labels[2], true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", labels[3], true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&show, &stop, &restart, &sep, &quit])?;
+    Menu::with_items(app, &[&show, &stop, &restart, &sep, &quit])
+}
+
+#[tauri::command]
+fn get_appearance(st: tauri::State<'_, AppState>) -> Result<(String, String), String> {
+    let s = st.settings.lock().map_err(|_| "settings lock")?;
+    Ok((s.language.clone(), s.theme.clone()))
+}
+
+fn native_theme(app: &AppHandle, theme: &str) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_theme(match theme {
+            "light" => Some(tauri::Theme::Light),
+            "dark" => Some(tauri::Theme::Dark),
+            _ => None,
+        });
+    }
+}
+
+fn apply_appearance(app: &AppHandle, settings: &Settings) {
+    native_theme(app, &settings.theme);
+    if let Some(tray) = app.tray_by_id("freefall")
+        && let Ok(menu) = tray_menu(app, &settings.language)
+    {
+        let _ = tray.set_menu(Some(menu));
+    }
+    let _ = app.emit("appearance", (&settings.language, &settings.theme));
+}
+
+// Appearance changes never restart a running task or submit pending credentials.
+#[tauri::command]
+fn save_appearance(app: AppHandle, st: tauri::State<'_, AppState>, language: String, theme: String) -> Result<(), String> {
+    let mut guard = st.settings.lock().map_err(|_| "settings lock")?;
+    let mut next = guard.clone();
+    next.language = language;
+    next.theme = theme;
+    let next = next.normalized();
+    next.save(&st.config_dir)?;
+    *guard = next.clone();
+    drop(guard);
+    apply_appearance(&app, &next);
+    Ok(())
+}
+
+fn build_tray(app: &AppHandle, language: &str) -> tauri::Result<()> {
+    let menu = tray_menu(app, language)?;
     let mut tray = TrayIconBuilder::with_id("freefall")
-        .tooltip("Freefall —— 说话，它来点")
+        .tooltip("Freefall")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
@@ -874,7 +925,8 @@ pub fn run() {
                 choice: Mutex::new((None, None)),
                 speech_child: Mutex::new(None),
             });
-            build_tray(&handle)?;
+            build_tray(&handle, &settings.language)?;
+            native_theme(&handle, &settings.theme);
             create_overlay(&handle)?;
             create_confirm(&handle)?;
             if let Err(e) = apply_capture_settings(&handle, &settings) {
@@ -896,6 +948,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_state,
+            get_appearance,
+            save_appearance,
             save_settings,
             save_prefs,
             restart_brain_cmd,

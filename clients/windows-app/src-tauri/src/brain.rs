@@ -94,6 +94,11 @@ pub fn start(s: &Settings, secrets: &Secrets, resource_dir: Option<&Path>, data_
         .env_remove("FREEFALL_HF_ENDPOINT");
     for name in settings::KEY_ENVS {
         cmd.env_remove(name);
+        // LocModel uses the compatible protocol but must not receive the
+        // separate credential configured for a custom OpenAI endpoint.
+        if *name == "OPENAI_COMPATIBLE_API_KEY" && s.vendor == "locmodel" {
+            continue;
+        }
         if let Some(v) = secrets.get(name) {
             cmd.env(name, v);
         }

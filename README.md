@@ -14,7 +14,7 @@
 
 这是开源项目 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)（MIT，macOS 菜单栏应用）的 **Windows 桌面版**。上游的 Windows 部分只有一个命令行预览（只能演练、没有界面、没有语音、不能真正操作）；这个仓库在它的 Rust 底层之上做了一个完整的托盘应用：
 
-- **托盘应用 + 中文面板**：输入或按住说话下任务，实时看到它的思考、每一步命令和结果。
+- **托盘应用 + 中英文面板**：输入或按住说话下任务，实时看到它的思考、每一步命令和结果。
 - **按住说话**：默认 `Ctrl+Alt+Space`，松开即发送；中文识别（`zh`）。
 - **四种模式**：演练（只标出要点哪里，默认）/ 指引（讲解并指给你看）/ 后台（只在选定的一个应用里用 UI 自动化操作，不动你的鼠标键盘）/ 接管（真实控制鼠标键盘，需先在设置里同意）。
 - **屏幕浮层**：一个小水滴飞到它要点的位置，并画出圈、箭头和高亮；默认向 Windows 请求从屏幕捕获中隐藏浮层和主面板，可分别开启录制。
@@ -39,16 +39,16 @@
 
 ## 安装
 
-### Windows x64 下载 · [v0.2.6 发布说明](https://github.com/lingdujieshuo/freefall-windows/releases/tag/v0.2.6)
+### Windows x64 下载 · [v0.2.7 发布说明](https://github.com/lingdujieshuo/freefall-windows/releases/tag/v0.2.7)
 
 | 版本 | 使用方法 |
 |---|---|
-| [安装版 EXE](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.6/Freefall_0.2.6_x64-setup.exe) | 按当前用户安装，无需管理员权限。 |
-| [免安装版 ZIP](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.6/Freefall_0.2.6_x64-portable.zip) | 完整解压到较短的路径，例如 `D:\Freefall`，双击 `freefall-desktop.exe`。保留同目录的 `brain` 文件夹。 |
+| [安装版 EXE](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.7/Freefall_0.2.7_x64-setup.exe) | 按当前用户安装，无需管理员权限。 |
+| [免安装版 ZIP](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.7/Freefall_0.2.7_x64-portable.zip) | 完整解压到较短的路径，例如 `D:\Freefall`，双击 `freefall-desktop.exe`。保留同目录的 `brain` 文件夹。 |
 
 两个版本均内置 Python 运行环境，视觉模型和离线语音模型需要另行准备。免安装版沿用当前 Windows 用户的设置、缓存和凭据。切换版本前，请先从系统托盘退出正在运行的 Freefall。
 
-程序尚未签名。可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.6/SHA256SUMS.txt) 验证文件。
+程序尚未签名。可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.7/SHA256SUMS.txt) 验证文件。
 
 需要 Windows 10 2004 或更高版本（Windows 11 推荐），WebView2 运行时（Windows 10/11 已自带）。
 
@@ -61,16 +61,32 @@
    - 用 DeepSeek：选 DeepSeek，填 `DEEPSEEK_API_KEY`（注意 `deepseek-v4-pro` 不能看图）。DeepSeek Key 也能做语音识别。
    - 也支持 Ollama（`ollama pull qwen3-vl:8b`）和 LM Studio。
    - 只想先看看能不能跑：服务商选“演示”，不需要 Key。
-3. **语音**：设置 → 语音 → “本机离线语音模型”，下载 Whisper Small（250 MB）或 Whisper Turbo（1.1 GB，更准）。下载一次就能离线识别中文，声音不出电脑；没翻墙就勾上“用国内镜像下载”。语音转文字保持“自动”：用 LocModel 等本机模型时只用本机语音模型；用在线模型时优先用 OpenAI / DeepSeek / Gemini 的 Key，没有 Key 就用本机语音模型。
+3. **语音**：设置 → 语音 → “离线语音模型”，下载 Whisper Small（250 MB）或 Whisper Turbo（1.1 GB，更准）。下载一次就能离线识别中文，声音不出电脑；没翻墙就勾上“用国内镜像下载”。语音转文字保持“自动”：用 LocModel 等本机模型时只用本机语音模型；用在线模型时优先用 OpenAI / DeepSeek / Gemini 的 Key，没有 Key 就用本机语音模型。
 4. 点“保存并重启大脑”，右上角变成绿色“就绪”。
 5. 回到主面板，选模式，输入任务或按住 `Ctrl+Alt+Space` 说话。
 
 关闭面板只是隐藏到托盘；`Ctrl+Alt+F` 或单击托盘图标重新打开。
 
+### 0.2.7 界面与模型设置
+
+<p align="center">
+  <img src="clients/windows-app/screenshots/main.png" width="31%" alt="简体中文浅色任务页">
+  <img src="clients/windows-app/screenshots/dark.png" width="31%" alt="English dark theme">
+  <img src="clients/windows-app/screenshots/display.png" width="31%" alt="语言、主题和录屏设置">
+</p>
+
+- **设置 → 模型**。选择服务商后，规划模型只显示该服务商需要的字段。[LocModel 示例](clients/windows-app/screenshots/models.png)中可检测模型和地址。[云端示例](clients/windows-app/screenshots/api.png)中可填写对应的 API Key。兼容接口还可自定义 Base URL。
+- **凭据**。已保存的密钥不会回填。留空保留，点“清除”后需保存才会删除。切换服务商会临时保留当前编辑内容，保存时只提交规划、判断及语音当前选中的服务所需的密钥。返回任务页会丢弃未保存的模型和密钥修改。
+- **设置 → 外观**。可切换简体中文与 English，选择浅色、深色或跟随系统。主面板右上角的太阳和月亮按钮可以快速切换。语言与主题即时保存，语音识别语言可在“语音”里单独配置。
+- **任务页**。点击示例可将文字填入输入框，编辑后按 Enter 发送。Shift+Enter 换行。
+- **English**. Open Settings → 外观 (Appearance) → 界面语言 (Interface language) and choose English. Theme and language changes apply immediately.
+
+以上截图使用示例配置。
+
 ### 0.2.6 删除键与 OBS 录屏
 
 - 在 Windows 接管和后台模式中，`press del`、`press delete`、`press forwarddelete` 都对应 Delete。编辑文本时删除光标右侧字符。退格请用 `press backspace` 或 `press bksp`。
-- 打开 **设置 → 安全与显示**，按需勾选 **允许 OBS 等录屏软件录制主面板** 和 **允许录制操作浮层**，保存后立即生效。若要展示鼠标落点，保留“在屏幕上显示它要点的位置”。
+- 打开 **设置 → 外观 → 浮层与录屏**，按需勾选 **允许 OBS 等录屏软件录制主面板** 和 **允许录制操作浮层**，保存后立即生效。若要展示鼠标落点，保留“显示操作落点和标注”。
 - 主面板与浮层是不同窗口。在 OBS 使用“显示器采集”并选择主屏幕，能同时录制桌面上可见的面板和操作提示。若只采集浏览器窗口，录制范围仅限该窗口。
 - 录屏选项默认关闭。开启后，整屏共享时视觉模型也可能看到任务内容。录制结束后可关闭这些选项。授权弹窗始终请求从屏幕捕获中排除。录制敏感内容前请检查预览。
 

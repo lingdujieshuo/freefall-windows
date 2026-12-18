@@ -1,7 +1,7 @@
 [package]
 name = "freefall-desktop"
 description = "Freefall for Windows: tray app with voice, settings and an on-screen companion"
-version = "0.2.6"
+version = "0.2.7"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"

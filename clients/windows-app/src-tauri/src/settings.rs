@@ -45,7 +45,7 @@ pub const VENDORS: &[Vendor] = &[
     Vendor { id: "fake", brain: "fake", env: "", default_model: "demo", base_url: None },
 ];
 
-/// Every key the brain may read; the settings page shows one field each.
+/// Credential names allowed for the planner, decision model and speech.
 pub const KEY_ENVS: &[&str] = &[
     "OPENROUTER_API_KEY",
     "OPENAI_API_KEY",
@@ -62,6 +62,9 @@ pub fn vendor(id: &str) -> Option<&'static Vendor> {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(default)]
 pub struct Settings {
+    /// Interface preferences, independent of the speech recognition language.
+    pub language: String,
+    pub theme: String,
     /// A vendor id from [`VENDORS`].
     pub vendor: String,
     pub model: String,
@@ -102,6 +105,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            language: "zh-CN".into(),
+            theme: "system".into(),
             vendor: "locmodel".into(),
             model: "local".into(),
             base_url: String::new(),
@@ -157,6 +162,12 @@ impl Settings {
     /// stay in range.
     pub fn normalized(mut self) -> Settings {
         let d = Settings::default();
+        if !matches!(self.language.as_str(), "zh-CN" | "en") {
+            self.language = d.language;
+        }
+        if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
+            self.theme = d.theme;
+        }
         if vendor(&self.vendor).is_none() {
             self.vendor = d.vendor;
             self.model = d.model;
@@ -287,6 +298,21 @@ pub fn brain_toml(s: &Settings, data_dir: &Path, has_key: &dyn Fn(&str) -> bool,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn appearance_is_independent_of_speech_and_old_preferences() {
+        let mut s: Settings = serde_json::from_str(r#"{"stt_language":"ja","vendor":"locmodel"}"#).unwrap();
+        assert_eq!((&*s.language, &*s.theme), ("zh-CN", "system"));
+        s.language = "en".into();
+        s.theme = "light".into();
+        let mut loaded = serde_json::from_str::<Settings>(&serde_json::to_string(&s).unwrap()).unwrap().normalized();
+        assert_eq!((&*loaded.language, &*loaded.theme, &*loaded.stt_language), ("en", "light", "ja"));
+        loaded.theme = "unknown".into();
+        assert_eq!(loaded.normalized().theme, "system");
+        for v in VENDORS {
+            assert!(v.env.is_empty() || KEY_ENVS.contains(&v.env));
+        }
+    }
 
     #[test]
     fn recording_is_opt_in_and_old_panel_preferences_survive() {

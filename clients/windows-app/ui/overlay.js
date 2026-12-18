@@ -1,4 +1,4 @@
-// The overlay: a click-through layer over the primary display, never in
+// The overlay: a click-through layer over the primary display, by default excluded from
 // the captured frames. Shows the companion where Freefall is about to act,
 // the v1 drawings (circle, arrow, highlight) and a short status card.
 "use strict";
@@ -9,10 +9,8 @@ const ink = document.getElementById("ink");
 const companion = document.getElementById("companion");
 const tag = document.getElementById("tag");
 const status = document.getElementById("status");
-const LABELS = {
-  Connecting: "连接大脑…", Capturing: "正在截取共享画面…", Submitted: "已发送，等待大脑接收…", Recording: "录音中，松开发送…",
-  Thinking: "思考中…", Working: "执行中…", Listening: "待命", Paused: "已暂停", Transcribing: "识别语音…",
-};
+ui.follow();
+const tr = ui.t;
 
 function clearInk() {
   for (const n of [...ink.querySelectorAll(".shape")]) n.remove();
@@ -62,16 +60,16 @@ function setStatus(title, text) {
 listen("overlay-reset", () => {
   clearInk();
   companion.classList.add("hidden");
-  setStatus("Freefall", "开始了 · 连按两次 Esc 停止");
+  setStatus("Freefall", tr("开始了 · 连按两次 Esc 停止", "Starting · Press Esc twice to stop"));
 });
 listen("overlay-shape", (e) => shape(e.payload.shape));
 listen("overlay-status", (e) => {
   const ev = e.payload;
-  if (ev.kind === "label") setStatus(LABELS[ev.label] || ev.label, ev.detail || "");
+  if (ev.kind === "label") setStatus(ui.label(ev.label), ev.detail || "");
   else if (ev.kind === "say") setStatus("Freefall", ev.text);
-  else if (ev.kind === "confirm") setStatus("请查看右下角", ev.task ? "等待本次任务授权" : "等待操作确认");
+  else if (ev.kind === "confirm") setStatus(tr("请查看右下角", "Check the lower-right corner"), ev.task ? tr("等待本次任务授权", "Waiting for task approval") : tr("等待操作确认", "Waiting for confirmation"));
   else if (ev.kind === "finished") {
-    setStatus(ev.ok && ev.reason === "完成" ? "完成" : "已结束", ev.reason);
+    setStatus(ev.ok && ev.reason === "完成" ? tr("完成", "Done") : tr("已结束", "Finished"), ui.message(ev.reason));
     setTimeout(() => companion.classList.add("hidden"), 1500);
   }
 });

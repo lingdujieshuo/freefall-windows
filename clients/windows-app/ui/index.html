@@ -2,186 +2,210 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Freefall</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="top">
-    <img src="icon.png" alt="" class="logo">
-    <div class="brand">
-      <div class="name">Freefall</div>
-      <div class="sub">说话，它来点</div>
-    </div>
-    <button id="brainPill" class="pill" title="大脑状态，点击查看日志"><span class="dot"></span><span id="brainText">未启动</span></button>
-    <button id="tabSettings" class="icon-btn" title="设置">⚙</button>
+    <img class="logo" src="icon.png" alt="">
+    <strong class="brand">Freefall</strong>
+    <button id="brainPill" class="pill"><span class="dot"></span><span id="brainText">…</span></button>
+    <button class="icon-btn" id="themeToggle" data-icon="sun" title="切换主题" data-title="Switch theme"></button>
+    <button class="icon-btn" id="tabSettings" data-icon="settings" title="设置" data-title="Settings"></button>
   </header>
-
-  <!-- 任务 -->
-  <main id="viewTask" class="view">
-    <section class="card">
-      <div class="label">模式</div>
+  <main class="view" id="viewTask">
+    <section class="card controls">
+      <div class="row">
+        <h3 data-en="Mode">操作模式</h3>
+        <button id="providerLink" class="link model-link" data-icon="chip"><span id="providerName"></span></button>
+      </div>
       <div class="seg" id="modeSeg">
-        <button data-mode="dry-run">演练</button>
-        <button data-mode="guide">指引</button>
-        <button data-mode="background">后台</button>
-        <button data-mode="drive">接管</button>
+        <button data-mode="dry-run" data-icon="play"><span data-en="Preview">演练</span></button>
+        <button data-mode="guide" data-icon="compass"><span data-en="Guide">指引</span></button>
+        <button data-mode="background" data-icon="layers"><span data-en="Background">后台</span></button>
+        <button data-mode="drive" data-icon="pointer"><span data-en="Drive">接管</span></button>
       </div>
       <p class="hint" id="modeHint"></p>
-      <div class="row">
-        <div class="label grow">共享范围</div>
-        <button id="refreshApps" class="link">刷新应用列表</button>
+      <div class="row scope-row">
+        <label for="scope" class="inline" data-icon="monitor"><span data-en="Share">共享范围</span></label>
+        <select id="scope"></select>
+        <button class="icon-btn" id="refreshApps" title="刷新应用列表" data-title="Refresh apps" data-icon="refresh"></button>
       </div>
-      <select id="scope"></select>
     </section>
-
-    <section id="timeline" class="timeline">
+    <section id="timeline" class="timeline" aria-live="polite">
       <div class="empty" id="emptyHint">
-        <p>告诉 Freefall 你想做什么，例如：</p>
-        <ul>
-          <li>“在记事本里写一段周报开头”</li>
-          <li>“打开设置，把屏幕亮度调高一点”</li>
-          <li>“这个页面上的下载按钮在哪？”（指引模式）</li>
-        </ul>
-        <p class="muted">默认是<b>演练</b>：只标出它会点哪里，不会真的动你的电脑。</p>
+        <svg viewBox="0 0 184 76" class="flight" aria-hidden="true">
+          <defs><linearGradient id="wing" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#ffc480"/><stop offset="1" stop-color="#ff5822"/></linearGradient></defs>
+          <path d="M9 56C35 67 76 51 62 40C51 32 45 59 81 55" fill="none" stroke="currentColor" stroke-dasharray="3.5 4" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M74 33L129 9 112 64 96 47 86 55 86 42Z" fill="url(#wing)"/>
+          <path d="M86 42L129 9 94 46 86 55Z" fill="#d44519"/><path d="M129 9L94 46 112 64Z" fill="#ff7336"/>
+          <path d="M86 42L129 9 94 46Z" fill="#ffe3be"/>
+          <path d="M51 13v10m-5-5h10m91 17v8m-4-4h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="66" cy="11" r="2" fill="#ffa45b"/><circle cx="136" cy="59" r="2" fill="#ffa45b"/>
+        </svg>
+        <h2 data-en="What would you like to do?">今天想做什么？</h2>
+        <p class="hint" data-en="Pick a suggestion to edit or write your own.">选择示例填入输入框，或直接描述你的任务</p>
+        <div class="suggestions">
+          <button data-icon="edit"><span data-en="Open Notepad and draft a weekly update">打开记事本，写一段周报开头</span></button>
+          <button data-icon="scan"><span data-en="Summarize what's on my screen">总结当前屏幕上的主要内容</span></button>
+          <button data-icon="search"><span data-en="Show me where the download button is">帮我找到页面上的下载按钮</span></button>
+        </div>
       </div>
     </section>
-
-    <section class="composer">
-      <textarea id="input" rows="2" placeholder="输入任务，Enter 发送，Shift+Enter 换行"></textarea>
-      <div class="actions">
-        <button id="mic" class="mic" title="按住说话">🎤 按住说话</button>
-        <button id="stop" class="danger" disabled>停止</button>
-        <button id="send" class="primary">发送</button>
-      </div>
+    <div class="compose-wrap">
+      <section class="composer">
+        <textarea id="input" rows="2" placeholder="输入任务，或按住下方按钮说话…" data-placeholder="Describe a task or hold the mic to speak…"></textarea>
+        <div class="actions">
+          <button id="mic" class="mic" data-icon="mic"><span id="micText" data-en="Hold to talk">按住说话</span></button>
+          <span class="grow"></span>
+          <button id="stop" class="danger" disabled data-icon="stop"><span data-en="Stop">停止</span></button>
+          <button id="send" class="primary" data-icon="send"><span data-en="Send">发送</span></button>
+        </div>
+      </section>
       <div class="foot" id="footHint"></div>
-    </section>
-  </main>
-
-  <!-- 设置 -->
-  <main id="viewSettings" class="view hidden">
-    <div class="row head">
-      <button id="backTask" class="link">← 返回</button>
-      <div class="grow"></div>
-      <button id="saveSettings" class="primary">保存并重启大脑</button>
     </div>
-
-    <section class="card">
-      <h3>规划模型</h3>
-      <label>服务商
-        <select id="vendor"></select>
-      </label>
-      <label>模型 ID
-        <input id="model" placeholder="例如 google/gemini-3.1-flash-lite">
-      </label>
-      <label id="baseUrlRow">接口地址（Base URL）
-        <input id="baseUrl" placeholder="http://localhost:11434/v1">
-      </label>
-      <div id="locmodelRow" class="row hidden" style="margin-top:8px">
-        <button id="detectLocmodel" class="ghost">检测 LocModel</button>
-        <a class="link" id="locmodelSite" href="#">没装 LocModel？去 locmodel.com 下载</a>
+  </main>
+  <main class="view hidden" id="viewSettings">
+    <div class="row settings-head">
+      <button id="backTask" class="icon-btn" data-icon="back" title="返回任务" data-title="Back to tasks"></button>
+      <h2 data-en="Settings">设置</h2><span class="grow"></span><span id="version"></span>
+    </div>
+    <nav id="sections" class="seg">
+      <button data-section="models" data-icon="chip"><span data-en="Models">模型</span></button>
+      <button data-section="voice" data-icon="mic"><span data-en="Voice">语音</span></button>
+      <button data-section="display" data-icon="palette"><span data-en="Appearance">外观</span></button>
+      <button data-section="safety" data-icon="shield"><span data-en="Safety">安全</span></button>
+    </nav>
+    <div id="scrollSettings">
+      <div id="models" class="page">
+        <section class="card">
+          <div class="row"><h3 data-en="Planning model">规划模型</h3><span class="grow"></span><span class="badge" id="vendorType"></span></div>
+          <label><span data-en="Provider">服务商</span><select id="vendor"></select></label>
+          <div id="plannerKey"></div>
+          <label id="baseUrlRow"><span data-en="Base URL">接口地址</span><input id="baseUrl" spellcheck="false"></label>
+          <label id="modelRow"><span data-en="Model ID">模型 ID</span><input id="model" spellcheck="false"></label>
+          <div id="locmodelRow" class="row hidden">
+            <button id="detectLocmodel" class="ghost" data-icon="scan"><span id="detectText" data-en="Detect LocModel">检测 LocModel</span></button>
+            <a id="locmodelSite" href="#" class="link" data-en="Get LocModel ↗">下载 LocModel ↗</a>
+          </div>
+          <p class="hint info" id="vendorHint"></p>
+          <label id="coordsRow"><span data-en="Coordinate system">坐标方式</span>
+            <select id="coords">
+              <option value="auto" data-en="Automatic">自动识别</option>
+              <option value="norm1000" data-en="Normalized (0–1000)">相对坐标（0–1000）</option>
+              <option value="pixels" data-en="Screenshot pixels">截图像素坐标</option>
+            </select>
+          </label>
+        </section>
+        <section class="card">
+          <h3 data-en="Decision model">判断模型</h3>
+          <p class="hint" data-en="Checks task progress and action risks.">用于判断任务进度和操作风险。</p>
+          <label><select id="decider">
+            <option value="local" data-en="Local rules · Offline">本地规则 · 离线</option>
+            <option value="same" data-en="Use the planning model">使用规划模型</option>
+            <option value="openai:gpt-6-luna">OpenAI Decisions · gpt-6-luna</option>
+          </select></label>
+          <div id="deciderKey"></div>
+        </section>
       </div>
-      <label>坐标方式（模型总是点歪时再改）
-        <select id="coords">
-          <option value="auto">自动（按模型判断）</option>
-          <option value="norm1000">0–1000 相对坐标（Qwen3-VL、Qwen3.5 及以后、Gemini）</option>
-          <option value="pixels">截图像素坐标（Qwen2.5-VL、GPT、Claude 等）</option>
-        </select>
-      </label>
-      <p class="hint" id="vendorHint"></p>
-    </section>
-
-    <section class="card">
-      <h3>API Key</h3>
-      <p class="hint">保存在 Windows 凭据管理器里，只在启动大脑时交给它，不写入任何文件。留空表示不修改；要删除请点“清除”。</p>
-      <div id="keys"></div>
-    </section>
-
-    <section class="card">
-      <h3>判断模型</h3>
-      <label>快速判断（是否在跟它说话、这一步完成了吗、这步危险吗）
-        <select id="decider">
-          <option value="local">本地规则（免费、离线）</option>
-          <option value="same">和规划模型相同（结构化输出）</option>
-          <option value="openai:gpt-6-luna">OpenAI Decisions（gpt-6-luna，需要 OpenAI Key）</option>
-        </select>
-      </label>
-    </section>
-
-    <section class="card">
-      <h3>语音</h3>
-      <label>语音转文字
-        <select id="stt">
-          <option value="auto">自动（用 LocModel 等本机模型时只用本机语音识别）</option>
-          <option value="whisper:turbo">本机离线：Whisper Turbo（更准）</option>
-          <option value="whisper:small">本机离线：Whisper Small（更快）</option>
-          <option value="openai:gpt-4o-mini-transcribe">OpenAI gpt-4o-mini-transcribe</option>
-          <option value="deepseek:asr">DeepSeek ASR</option>
-          <option value="gemini:gemini-3.1-flash-lite">Gemini</option>
-          <option value="whisper-local">自己运行的 whisper.cpp 服务（127.0.0.1:8178）</option>
-          <option value="off">关闭（只用打字）</option>
-        </select>
-      </label>
-      <div class="sub-card">
-        <div class="row"><b class="grow">本机离线语音模型</b><span class="hint" style="margin:0">声音不出电脑，免费</span></div>
-        <div id="speechModels"></div>
-        <label class="check"><input type="checkbox" id="speechMirror"> 用国内镜像下载（hf-mirror.com，没有翻墙时勾上）</label>
-        <div id="speechProgress" class="progress hidden"><div id="speechBar"></div></div>
-        <p class="hint" id="speechHint">下载一次就能离线用，下载的每个文件都会校验 SHA-256。</p>
+      <div id="voice" class="page hidden">
+        <section class="card">
+          <h3 data-en="Voice input">语音输入</h3>
+          <label><span data-en="Transcription">语音转文字</span>
+            <select id="stt">
+              <option value="auto" data-en="Automatic · Offline for local models">自动 · 本机模型仅用离线语音</option>
+              <option value="whisper:turbo" data-en="Offline · Whisper Turbo">本机离线 · Whisper Turbo</option>
+              <option value="whisper:small" data-en="Offline · Whisper Small">本机离线 · Whisper Small</option>
+              <option value="openai:gpt-4o-mini-transcribe">OpenAI gpt-4o-mini-transcribe</option>
+              <option value="deepseek:asr">DeepSeek ASR</option>
+              <option value="gemini:gemini-3.1-flash-lite">Gemini</option>
+              <option value="whisper-local">whisper.cpp · 127.0.0.1:8178</option>
+              <option value="off" data-en="Off · Text only">关闭 · 仅使用文字</option>
+            </select>
+          </label>
+          <div id="speechKey"></div>
+          <label><span data-en="Spoken language (ISO code)">语音识别语言（ISO 代码）</span><input id="sttLanguage" placeholder="zh"></label>
+        </section>
+        <section class="card">
+          <h3 data-en="Offline speech models">离线语音模型</h3>
+          <div id="speechModels"></div>
+          <label class="check"><input type="checkbox" id="speechMirror"><span data-en="Download via hf-mirror.com">使用国内镜像 hf-mirror.com</span></label>
+          <div id="speechProgress" class="progress hidden"><div id="speechBar"></div></div>
+          <p class="hint" id="speechHint" data-en="Downloads are verified with SHA-256.">下载时会校验每个文件的 SHA-256。</p>
+        </section>
+        <section class="card">
+          <h3 data-en="Keyboard shortcuts">快捷键</h3>
+          <label><span data-en="Hold to talk">按住说话</span><input id="talkShortcut"></label>
+          <label><span data-en="Toggle panel">显示或隐藏面板</span><input id="panelShortcut"></label>
+        </section>
       </div>
-      <label>说话语言（ISO 代码，中文填 zh）
-        <input id="sttLanguage" placeholder="zh">
-      </label>
-      <label>按住说话快捷键
-        <input id="talkShortcut" placeholder="Ctrl+Alt+Space">
-      </label>
-      <label>显示 / 隐藏面板快捷键
-        <input id="panelShortcut" placeholder="Ctrl+Alt+F">
-      </label>
-    </section>
-
-    <section class="card">
-      <h3>安全与显示</h3>
-      <label class="check"><input type="checkbox" id="overlay"> 在屏幕上显示它要点的位置</label>
-      <label class="check"><input type="checkbox" id="recordPanel"> 允许 OBS 等录屏软件录制主面板</label>
-      <label class="check"><input type="checkbox" id="recordOverlay"> 允许录制操作浮层（落点、提示和标注）</label>
-      <p class="hint">保存后生效。录制浮层请使用 OBS 的“显示器采集”。共享整个屏幕时，模型也可能看到允许录制的内容。授权弹窗始终请求隐藏。</p>
-      <label class="check"><input type="checkbox" id="logSessions"> 在本机保存运行日志（排查问题用，不上传）</label>
-      <label>单个任务最长运行（秒）
-        <input id="taskSeconds" type="number" min="10" max="1800">
-      </label>
-      <label class="check"><input type="checkbox" id="driveAccepted"> 允许“接管”模式（真实控制鼠标键盘）</label>
-      <p class="hint">关于：<span id="version"></span> · 基于开源项目 walidboulanouar/freefall（MIT）。</p>
-    </section>
+      <div id="display" class="page hidden">
+        <section class="card">
+          <h3 data-en="Language & theme">语言与主题</h3>
+          <label><span data-en="Interface language">界面语言</span>
+            <select id="language"><option value="zh-CN">简体中文</option><option value="en">English</option></select>
+          </label>
+          <div class="themes" id="themes">
+            <button data-theme="light"><i></i><span data-en="Light">浅色</span></button>
+            <button data-theme="dark"><i></i><span data-en="Dark">深色</span></button>
+            <button data-theme="system"><i></i><span data-en="System">跟随系统</span></button>
+          </div>
+          <p class="hint" data-en="Language and theme are saved instantly.">语言与主题即时保存，无需重启。</p>
+        </section>
+        <section class="card">
+          <h3 data-en="Overlay & recording">浮层与录屏</h3>
+          <label class="check"><input type="checkbox" id="overlay"><span data-en="Show pointer targets and annotations">显示操作落点和标注</span></label>
+          <label class="check"><input type="checkbox" id="recordPanel"><span data-en="Allow OBS to capture the main panel">允许 OBS 等录屏软件录制主面板</span></label>
+          <label class="check"><input type="checkbox" id="recordOverlay"><span data-en="Allow capture of the overlay">允许录制操作浮层</span></label>
+          <p class="hint" data-en="Use Display Capture in OBS. Full-screen sharing may also show these windows to the model. Approval dialogs request capture exclusion.">OBS 请使用“显示器采集”。整屏共享时，模型也可能看到允许录制的内容。授权弹窗始终请求隐藏。</p>
+        </section>
+      </div>
+      <div id="safety" class="page hidden">
+        <section class="card">
+          <h3 data-en="Task controls">任务控制</h3>
+          <label class="check"><input type="checkbox" id="driveAccepted"><span data-en="Allow Drive to control the mouse and keyboard">允许接管模式控制鼠标和键盘</span></label>
+          <p class="hint" data-en="Press Esc twice to stop. Review each task before granting access.">开始前请核对任务和共享范围。双按 Esc 可立即停止。</p>
+          <label><span data-en="Task time limit (seconds)">单个任务最长运行时间（秒）</span><input id="taskSeconds" type="number" min="10" max="1800"></label>
+        </section>
+        <section class="card">
+          <h3 data-en="Diagnostics">诊断</h3>
+          <label class="check"><input type="checkbox" id="logSessions"><span data-en="Save session logs on this computer">在本机保存运行日志</span></label>
+          <p class="hint" data-en="Logs can include your task and typed text. Check them before sharing.">日志可能包含任务和输入内容，分享前请检查敏感信息。</p>
+        </section>
+        <p class="hint">Freefall · walidboulanouar/freefall · MIT</p>
+      </div>
+    </div>
+    <footer class="row settings-foot">
+      <button id="cancelSettings" class="ghost" data-en="Back">返回</button><span class="grow"></span>
+      <button id="saveSettings" class="primary" data-icon="check"><span data-en="Save & restart engine">保存并重启大脑</span></button>
+    </footer>
   </main>
 
-  <!-- 接管模式说明 -->
-  <div id="driveModal" class="modal hidden">
+  <div id="driveModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="sheet">
-      <h3>开启“接管”模式前请看完</h3>
+      <h3 data-en="Enable Drive?">开启接管模式？</h3>
       <ul class="plain">
-        <li>Freefall 会<b>真实移动鼠标、点击和打字</b>，操作你屏幕上的任何东西。</li>
-        <li>你一动鼠标或键盘，它立即<b>暂停</b>；<b>连按两次 Esc</b> 停止一切。</li>
-        <li>每个任务开始时选择授权方式。允许本次任务后，发送、删除、付款等操作可能直接执行。处理敏感任务请选“逐步确认”。</li>
-        <li>它看到的画面会发给你选的模型服务商。只想让它操作一个应用时，在“共享范围”里选那个应用。</li>
-        <li>以管理员身份运行的窗口在前台时，Windows 不会把 Esc 交给 Freefall：先点一下普通窗口。</li>
+        <li data-en="Freefall can move your mouse, click and type on your computer.">Freefall 会真实移动鼠标、点击和打字。</li>
+        <li data-en="Move the mouse or type to pause. Press Esc twice to stop.">使用鼠标或键盘暂停，双按 Esc 停止。</li>
+        <li data-en="Approving the entire task can allow sending, deletion or payments without further prompts. Use step-by-step approval for sensitive tasks.">允许本次任务后，发送、删除、付款等操作可能直接执行。敏感任务请选逐步确认。</li>
+        <li data-en="Screenshots go to your selected provider. Share a single app to restrict access.">共享画面会发给你选择的模型服务商。可限定只共享一个应用。</li>
+        <li data-en="If an administrator window blocks Esc, click a normal window first.">管理员窗口在前台时可能收不到 Esc，请先点一下普通窗口。</li>
       </ul>
       <div class="actions">
-        <button id="driveNo" class="ghost">算了</button>
-        <button id="driveYes" class="danger">我明白，开启</button>
+        <button id="driveNo" class="ghost" data-en="Cancel">取消</button>
+        <button id="driveYes" class="primary" data-en="Enable Drive">我明白，开启</button>
       </div>
     </div>
   </div>
-
-  <!-- 日志 -->
-  <div id="logModal" class="modal hidden">
+  <div id="logModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="sheet wide">
-      <div class="row"><h3 class="grow">大脑日志</h3><button id="restartBrain" class="ghost">重启大脑</button><button id="logClose" class="link">关闭</button></div>
+      <div class="row"><h3 class="grow" data-en="Engine logs">大脑日志</h3><button id="restartBrain" class="ghost" data-en="Restart">重启大脑</button><button id="logClose" class="link" data-en="Close">关闭</button></div>
       <pre id="logText"></pre>
     </div>
   </div>
-
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" role="status" class="toast hidden"></div>
+  <script src="locale.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
