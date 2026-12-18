@@ -263,9 +263,11 @@ fn save_settings(app: AppHandle, st: tauri::State<'_, AppState>, payload: SavePa
             memory_only.push(name);
         }
     }
+    let capture_result = apply_capture_settings(&app, &s);
     *st.settings.lock().map_err(|_| "settings lock")? = s;
     register_shortcuts(&app);
     restart_brain(&app);
+    capture_result?;
     if !memory_only.is_empty() {
         let _ = app.emit(
             "toast",
@@ -503,15 +505,40 @@ fn toggle_panel(app: &AppHandle) {
     }
 }
 
-fn hide_from_capture(w: &WebviewWindow, hide: bool) {
-    #[cfg(windows)]
-    if let Ok(h) = w.hwnd() {
-        if let Err(e) = platform::exclude_from_capture(h.0 as isize, hide) {
-            eprintln!("display affinity: {e}");
+/// Display affinity belongs to the native window and affects both OBS and
+/// the model's full-screen capture. Reapply on save as well as at startup.
+fn apply_capture_settings(app: &AppHandle, settings: &Settings) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for (label, hide) in [
+        ("confirm", true),
+        ("main", settings.hide_from_capture),
+        ("overlay", !settings.record_overlay),
+    ] {
+        let result = app.get_webview_window(label)
+            .ok_or_else(|| format!("找不到窗口 {label}"))
+            .and_then(|w| hide_from_capture(&w, hide));
+        if let Err(e) = result {
+            errors.push(format!("{label} ({e})"));
         }
     }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("Windows 未能应用以下窗口的录屏设置，请检查录屏预览：{}", errors.join(", ")))
+    }
+}
+
+fn hide_from_capture(w: &WebviewWindow, hide: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let h = w.hwnd().map_err(|e| e.to_string())?;
+        platform::exclude_from_capture(h.0 as isize, hide)
+    }
     #[cfg(not(windows))]
-    let _ = (w, hide, platform::exclude_from_capture);
+    {
+        let _ = w;
+        platform::exclude_from_capture(0, hide)
+    }
 }
 
 /// Show a window without taking the focus (Windows); elsewhere a plain show.
@@ -565,7 +592,7 @@ fn place_confirm(w: &WebviewWindow) {
 }
 
 /// A click-through, transparent window over the primary display that shows
-/// where Freefall is about to act. Never in the captured frames.
+/// where Freefall is about to act. Hidden from capture by default.
 fn create_overlay(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let w = WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("overlay.html".into()))
         .title("Freefall overlay")
@@ -848,13 +875,11 @@ pub fn run() {
                 speech_child: Mutex::new(None),
             });
             build_tray(&handle)?;
-            let overlay = create_overlay(&handle)?;
-            let confirm = create_confirm(&handle)?;
-            hide_from_capture(&confirm, true);
-            if let Some(main) = handle.get_webview_window("main") {
-                hide_from_capture(&main, settings.hide_from_capture);
+            create_overlay(&handle)?;
+            create_confirm(&handle)?;
+            if let Err(e) = apply_capture_settings(&handle, &settings) {
+                eprintln!("{e}");
             }
-            hide_from_capture(&overlay, true);
             register_shortcuts(&handle);
             platform::track_foreground();
             restart_brain(&handle);

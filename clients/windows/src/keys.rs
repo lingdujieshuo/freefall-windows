@@ -51,23 +51,37 @@ pub(crate) fn wheel_deltas(dx: i64, dy: i64) -> Result<[i16; 2], String> {
 pub const MODIFIER_VKS: [u16; 8] = [0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C];
 
 const NAMED: &[(&str, u16)] = &[
-    ("delete", 0x08),
+    // The brain sends the original command spelling, not its internal
+    // macOS key names. On Windows literal Delete means VK_DELETE.
+    ("bksp", 0x08),
     ("backspace", 0x08),
     ("tab", 0x09),
     ("return", 0x0D),
+    ("ret", 0x0D),
     ("enter", 0x0D),
     ("capslock", 0x14),
     ("escape", 0x1B),
     ("esc", 0x1B),
     ("space", 0x20),
+    ("spacebar", 0x20),
     ("pageup", 0x21),
+    ("page_up", 0x21),
+    ("pgup", 0x21),
     ("pagedown", 0x22),
+    ("page_down", 0x22),
+    ("pgdn", 0x22),
     ("end", 0x23),
     ("home", 0x24),
     ("left", 0x25),
+    ("arrowleft", 0x25),
     ("up", 0x26),
+    ("arrowup", 0x26),
     ("right", 0x27),
+    ("arrowright", 0x27),
     ("down", 0x28),
+    ("arrowdown", 0x28),
+    ("del", 0x2E),
+    ("delete", 0x2E),
     ("forwarddelete", 0x2E),
     ("help", 0x2F),
     ("cmd", 0x5B),
@@ -84,26 +98,6 @@ const NAMED: &[(&str, u16)] = &[
     ("mute", 0xAD),
     ("volumedown", 0xAE),
     ("volumeup", 0xAF),
-];
-
-const EXTENDED: &[&str] = &[
-    "pageup",
-    "pagedown",
-    "end",
-    "home",
-    "left",
-    "up",
-    "right",
-    "down",
-    "forwarddelete",
-    "cmd",
-    "win",
-    "rightcmd",
-    "rightcontrol",
-    "rightoption",
-    "mute",
-    "volumedown",
-    "volumeup",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,13 +127,13 @@ pub fn virtual_key(key: &str) -> Result<Vk, String> {
     }
 }
 
-/// The virtual keys of [`EXTENDED`], for messages built from a code.
+/// Drive and background use the same extended-key bit for every spelling.
 pub const EXTENDED_VKS: [u16; 16] = [
     0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2E, 0x5B, 0x5C, 0xA3, 0xA5, 0xAD, 0xAE, 0xAF,
 ];
 
 pub fn is_extended(key: &str) -> bool {
-    EXTENDED.contains(&key.to_ascii_lowercase().as_str())
+    matches!(virtual_key(key), Ok(Vk::Code(vk)) if EXTENDED_VKS.contains(&vk))
 }
 
 /// A global pixel to SendInput's 0..65535 absolute space over the virtual
@@ -576,7 +570,7 @@ pub fn records_with(
                         None => return Err(format!("key {c:?} needs the target's keyboard layout")),
                     },
                 };
-                let mut flags = if is_extended(key) { KEYEVENTF_EXTENDEDKEY } else { 0 };
+                let mut flags = if EXTENDED_VKS.contains(&vk) { KEYEVENTF_EXTENDEDKEY } else { 0 };
                 if matches!(e, PlannedEvent::KeyUp { .. }) {
                     flags |= KEYEVENTF_KEYUP;
                 }
@@ -620,12 +614,12 @@ mod tests {
         assert!(virtual_key("f13").is_err());
         assert!(virtual_key("hyper").is_err());
         assert!(is_extended("left") && !is_extended("a"));
-        for k in EXTENDED {
-            let Vk::Code(vk) = virtual_key(k).unwrap() else {
-                panic!("{k}")
-            };
-            assert!(EXTENDED_VKS.contains(&vk), "{k} {vk:#x}");
+        for alias in ["Del", "delete", "forwarddelete", "pgup", "pgdn", "page_up", "page_down", "arrowleft", "arrowright", "arrowup", "arrowdown"] {
+            assert!(is_extended(alias), "{alias}");
         }
+        assert_eq!(virtual_key("ret"), virtual_key("return"));
+        assert_eq!(virtual_key("spacebar"), virtual_key("space"));
+        assert!(!is_extended("bksp"));
     }
 
     #[test]

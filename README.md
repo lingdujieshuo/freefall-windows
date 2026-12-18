@@ -17,7 +17,7 @@
 - **托盘应用 + 中文面板**：输入或按住说话下任务，实时看到它的思考、每一步命令和结果。
 - **按住说话**：默认 `Ctrl+Alt+Space`，松开即发送；中文识别（`zh`）。
 - **四种模式**：演练（只标出要点哪里，默认）/ 指引（讲解并指给你看）/ 后台（只在选定的一个应用里用 UI 自动化操作，不动你的鼠标键盘）/ 接管（真实控制鼠标键盘，需先在设置里同意）。
-- **屏幕浮层**：一个小水滴飞到它要点的位置，并画出圈、箭头和高亮；浮层和面板都不会出现在发给模型的截图里。
+- **屏幕浮层**：一个小水滴飞到它要点的位置，并画出圈、箭头和高亮；默认向 Windows 请求从屏幕捕获中隐藏浮层和主面板，可分别开启录制。
 - **本次任务授权**：接管和后台模式开始时可选择“允许本次任务”或“逐步确认”。60 秒未选择自动取消。
 - **随时停止**：连按两次 `Esc` 停止一切；你一动鼠标或键盘，接管模式立即暂停。
 - **LocModel 本机模型（默认）**：配合 [LocModel](https://locmodel.com) 在自己电脑上跑模型，截图和对话都不出电脑、不花钱；设置里一键“检测 LocModel”自动填好地址和模型。
@@ -39,16 +39,16 @@
 
 ## 安装
 
-### Windows x64 下载 · [v0.2.5 发布说明](https://github.com/lingdujieshuo/freefall-windows/releases/tag/v0.2.5)
+### Windows x64 下载 · [v0.2.6 发布说明](https://github.com/lingdujieshuo/freefall-windows/releases/tag/v0.2.6)
 
 | 版本 | 使用方法 |
 |---|---|
-| [安装版 EXE](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.5/Freefall_0.2.5_x64-setup.exe) | 按当前用户安装，无需管理员权限。 |
-| [免安装版 ZIP](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.5/Freefall_0.2.5_x64-portable.zip) | 完整解压到较短的路径，例如 `D:\Freefall`，双击 `freefall-desktop.exe`。保留同目录的 `brain` 文件夹。 |
+| [安装版 EXE](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.6/Freefall_0.2.6_x64-setup.exe) | 按当前用户安装，无需管理员权限。 |
+| [免安装版 ZIP](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.6/Freefall_0.2.6_x64-portable.zip) | 完整解压到较短的路径，例如 `D:\Freefall`，双击 `freefall-desktop.exe`。保留同目录的 `brain` 文件夹。 |
 
 两个版本均内置 Python 运行环境，视觉模型和离线语音模型需要另行准备。免安装版沿用当前 Windows 用户的设置、缓存和凭据。切换版本前，请先从系统托盘退出正在运行的 Freefall。
 
-程序尚未签名。可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.5/SHA256SUMS.txt) 验证文件。
+程序尚未签名。可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.6/SHA256SUMS.txt) 验证文件。
 
 需要 Windows 10 2004 或更高版本（Windows 11 推荐），WebView2 运行时（Windows 10/11 已自带）。
 
@@ -66,6 +66,13 @@
 5. 回到主面板，选模式，输入任务或按住 `Ctrl+Alt+Space` 说话。
 
 关闭面板只是隐藏到托盘；`Ctrl+Alt+F` 或单击托盘图标重新打开。
+
+### 0.2.6 删除键与 OBS 录屏
+
+- 在 Windows 接管和后台模式中，`press del`、`press delete`、`press forwarddelete` 都对应 Delete。编辑文本时删除光标右侧字符。退格请用 `press backspace` 或 `press bksp`。
+- 打开 **设置 → 安全与显示**，按需勾选 **允许 OBS 等录屏软件录制主面板** 和 **允许录制操作浮层**，保存后立即生效。若要展示鼠标落点，保留“在屏幕上显示它要点的位置”。
+- 主面板与浮层是不同窗口。在 OBS 使用“显示器采集”并选择主屏幕，能同时录制桌面上可见的面板和操作提示。若只采集浏览器窗口，录制范围仅限该窗口。
+- 录屏选项默认关闭。开启后，整屏共享时视觉模型也可能看到任务内容。录制结束后可关闭这些选项。授权弹窗始终请求从屏幕捕获中排除。录制敏感内容前请检查预览。
 
 ### 0.2.5 任务授权、记事本和滚动
 

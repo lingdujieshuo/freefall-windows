@@ -86,8 +86,10 @@ pub struct Settings {
     pub task_seconds: u64,
     /// Show the companion and drawings on screen.
     pub overlay: bool,
-    /// Keep Freefall's own windows out of what the model sees.
+    /// Existing main-panel preference. Windows applies it to all capture clients.
     pub hide_from_capture: bool,
+    /// Allow the separate, click-through companion window in recordings.
+    pub record_overlay: bool,
     /// Download speech models through hf-mirror.com (mainland China).
     pub speech_mirror: bool,
     /// How the planner writes X Y: auto (by model), pixels or norm1000.
@@ -113,6 +115,7 @@ impl Default for Settings {
             task_seconds: 180,
             overlay: true,
             hide_from_capture: true,
+            record_overlay: false,
             speech_mirror: false,
             coords: "auto".into(),
             log_sessions: true,
@@ -284,6 +287,17 @@ pub fn brain_toml(s: &Settings, data_dir: &Path, has_key: &dyn Fn(&str) -> bool,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recording_is_opt_in_and_old_panel_preferences_survive() {
+        let defaults: Settings = serde_json::from_str("{}").unwrap();
+        assert!(defaults.hide_from_capture && !defaults.record_overlay);
+        let mut old: Settings = serde_json::from_str(r#"{"hide_from_capture":false}"#).unwrap();
+        assert!(!old.hide_from_capture && !old.record_overlay);
+        old.record_overlay = true;
+        let saved = serde_json::to_string(&old).unwrap();
+        assert_eq!(serde_json::from_str::<Settings>(&saved).unwrap(), old);
+    }
 
     #[test]
     fn defaults_round_trip_and_bad_values_fall_back() {

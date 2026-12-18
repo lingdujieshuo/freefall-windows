@@ -190,8 +190,7 @@ mod imp {
         }
     }
 
-    /// Keep a window out of every screen capture (the model never sees
-    /// Freefall's own panel or overlay). Windows 10 2004 or later.
+    /// Set capture visibility for both model screenshots and recording apps.
     pub fn exclude_from_capture(hwnd: isize, exclude: bool) -> Result<(), String> {
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE};

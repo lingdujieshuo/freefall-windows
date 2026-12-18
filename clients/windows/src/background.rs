@@ -225,6 +225,37 @@ mod tests {
     }
 
     #[test]
+    fn press_del_and_backspace_from_wire_to_windows() {
+        use freefall_client_core::{lines, plan};
+        let map = plan::Mapping {
+            frame: [1920, 1080],
+            region: [0.0, 0.0, 1920.0, 1080.0],
+        };
+        for (line, vk, flags) in [
+            ("press del", 0x2E, keys::KEYEVENTF_EXTENDEDKEY),
+            ("press Delete", 0x2E, keys::KEYEVENTF_EXTENDEDKEY),
+            ("press forwarddelete", 0x2E, keys::KEYEVENTF_EXTENDEDKEY),
+            ("press backspace", 0x08, 0),
+            ("press bksp", 0x08, 0),
+        ] {
+            let events = plan::plan(&lines::parse(line).unwrap(), &map).unwrap();
+            assert_eq!(
+                keys::records(&events, [0, 0, 1920, 1080]).unwrap(),
+                vec![
+                    keys::Record::Key { vk, scan: 0, flags },
+                    keys::Record::Key { vk, scan: 0, flags: flags | keys::KEYEVENTF_KEYUP },
+                ],
+                "{line}"
+            );
+            assert_eq!(
+                messages(&events).unwrap(),
+                vec![Msg::Key { msg: WM_KEYDOWN, vk }, Msg::Key { msg: WM_KEYUP, vk }],
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
     fn scroll_500_pixels_down_from_wire_to_windows() {
         use freefall_client_core::{lines, plan};
         let line = lines::parse("scroll 960 540 0 500").unwrap();

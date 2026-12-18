@@ -287,7 +287,8 @@ function fillSettings() {
   $("panelShortcut").value = s.panel_shortcut;
   $("taskSeconds").value = s.task_seconds;
   $("overlay").checked = s.overlay;
-  $("hideFromCapture").checked = s.hide_from_capture;
+  $("recordPanel").checked = !s.hide_from_capture;
+  $("recordOverlay").checked = s.record_overlay;
   $("driveAccepted").checked = s.drive_accepted;
   $("speechMirror").checked = s.speech_mirror;
   $("coords").value = s.coords || "auto";
@@ -434,7 +435,8 @@ async function saveSettings() {
     panel_shortcut: $("panelShortcut").value.trim(),
     task_seconds: parseInt($("taskSeconds").value, 10) || 180,
     overlay: $("overlay").checked,
-    hide_from_capture: $("hideFromCapture").checked,
+    hide_from_capture: !$("recordPanel").checked,
+    record_overlay: $("recordOverlay").checked,
     drive_accepted: $("driveAccepted").checked,
     speech_mirror: $("speechMirror").checked,
     coords: $("coords").value,

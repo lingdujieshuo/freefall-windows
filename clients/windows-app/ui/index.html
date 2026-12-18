@@ -143,7 +143,9 @@
     <section class="card">
       <h3>安全与显示</h3>
       <label class="check"><input type="checkbox" id="overlay"> 在屏幕上显示它要点的位置</label>
-      <label class="check"><input type="checkbox" id="hideFromCapture"> 不让模型看到 Freefall 自己的窗口</label>
+      <label class="check"><input type="checkbox" id="recordPanel"> 允许 OBS 等录屏软件录制主面板</label>
+      <label class="check"><input type="checkbox" id="recordOverlay"> 允许录制操作浮层（落点、提示和标注）</label>
+      <p class="hint">保存后生效。录制浮层请使用 OBS 的“显示器采集”。共享整个屏幕时，模型也可能看到允许录制的内容。授权弹窗始终请求隐藏。</p>
       <label class="check"><input type="checkbox" id="logSessions"> 在本机保存运行日志（排查问题用，不上传）</label>
       <label>单个任务最长运行（秒）
         <input id="taskSeconds" type="number" min="10" max="1800">
