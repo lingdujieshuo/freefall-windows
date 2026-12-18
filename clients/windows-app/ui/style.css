@@ -153,3 +153,5 @@ pre { max-height:60vh; overflow:auto; font-size:12px; white-space:pre-wrap }
 :lang(en).seg button { font-size:12px; gap:4px }
 @media(max-width:545px) { :lang(en).seg button .ico { display:none } }
 @media(prefers-reduced-motion:reduce) { * { transition:none!important } }
+
+html[lang="zh-TW"] body { font-family:"Segoe UI Variable","Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",sans-serif }

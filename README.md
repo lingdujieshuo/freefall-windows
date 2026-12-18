@@ -14,7 +14,7 @@
 
 这是开源项目 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)（MIT，macOS 菜单栏应用）的 **Windows 桌面版**。上游的 Windows 部分只有一个命令行预览（只能演练、没有界面、没有语音、不能真正操作）；这个仓库在它的 Rust 底层之上做了一个完整的托盘应用：
 
-- **托盘应用 + 中英文面板**：输入或按住说话下任务，实时看到它的思考、每一步命令和结果。
+- **托盘应用 + 简体中文、繁體中文和英文面板**：输入或按住说话下任务，实时看到它的思考、每一步命令和结果。
 - **按住说话**：默认 `Ctrl+Alt+Space`，松开即发送；中文识别（`zh`）。
 - **四种模式**：演练（只标出要点哪里，默认）/ 指引（讲解并指给你看）/ 后台（只在选定的一个应用里用 UI 自动化操作，不动你的鼠标键盘）/ 接管（真实控制鼠标键盘，需先在设置里同意）。
 - **屏幕浮层**：一个小水滴飞到它要点的位置，并画出圈、箭头和高亮；默认向 Windows 请求从屏幕捕获中隐藏浮层和主面板，可分别开启录制。
@@ -39,16 +39,16 @@
 
 ## 安装
 
-### Windows x64 下载 · [v0.2.7 发布说明](https://github.com/lingdujieshuo/freefall-windows/releases/tag/v0.2.7)
+### Windows x64 下载 · [v0.2.8 发布说明](https://github.com/lingdujieshuo/freefall-windows/releases/tag/v0.2.8)
 
 | 版本 | 使用方法 |
 |---|---|
-| [安装版 EXE](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.7/Freefall_0.2.7_x64-setup.exe) | 按当前用户安装，无需管理员权限。 |
-| [免安装版 ZIP](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.7/Freefall_0.2.7_x64-portable.zip) | 完整解压到较短的路径，例如 `D:\Freefall`，双击 `freefall-desktop.exe`。保留同目录的 `brain` 文件夹。 |
+| [安装版 EXE](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.8/Freefall_0.2.8_x64-setup.exe) | 按当前用户安装，无需管理员权限。 |
+| [免安装版 ZIP](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.8/Freefall_0.2.8_x64-portable.zip) | 完整解压到较短的路径，例如 `D:\Freefall`，双击 `freefall-desktop.exe`。保留同目录的 `brain` 文件夹。 |
 
 两个版本均内置 Python 运行环境，视觉模型和离线语音模型需要另行准备。免安装版沿用当前 Windows 用户的设置、缓存和凭据。切换版本前，请先从系统托盘退出正在运行的 Freefall。
 
-程序尚未签名。可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.7/SHA256SUMS.txt) 验证文件。
+程序尚未签名。可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.8/SHA256SUMS.txt) 验证文件。
 
 需要 Windows 10 2004 或更高版本（Windows 11 推荐），WebView2 运行时（Windows 10/11 已自带）。
 
@@ -67,6 +67,14 @@
 
 关闭面板只是隐藏到托盘；`Ctrl+Alt+F` 或单击托盘图标重新打开。
 
+### 0.2.8 繁體中文
+
+在 **设置 → 外观 → 界面语言** 选择 **繁體中文**。切换后立即保存，不需要重新启动。也可以从英文界面的 **Settings → Appearance → Interface language** 切换。
+
+**繁體中文** · 從「設定 → 外觀 → 介面語言」選擇語言。主面板、設定頁面、授權視窗、浮動提示與系統匣選單都支援繁體中文。介面語言與語音辨識語言分開設定。接管整個主螢幕時，可輸入「開啟記事本」或「打開記事本」來啟動 Windows 內建的記事本。
+
+[繁體中文介面預覽](clients/windows-app/screenshots/traditional.png)
+
 ### 0.2.7 界面与模型设置
 
 <p align="center">
@@ -77,7 +85,7 @@
 
 - **设置 → 模型**。选择服务商后，规划模型只显示该服务商需要的字段。[LocModel 示例](clients/windows-app/screenshots/models.png)中可检测模型和地址。[云端示例](clients/windows-app/screenshots/api.png)中可填写对应的 API Key。兼容接口还可自定义 Base URL。
 - **凭据**。已保存的密钥不会回填。留空保留，点“清除”后需保存才会删除。切换服务商会临时保留当前编辑内容，保存时只提交规划、判断及语音当前选中的服务所需的密钥。返回任务页会丢弃未保存的模型和密钥修改。
-- **设置 → 外观**。可切换简体中文与 English，选择浅色、深色或跟随系统。主面板右上角的太阳和月亮按钮可以快速切换。语言与主题即时保存，语音识别语言可在“语音”里单独配置。
+- **设置 → 外观**。可切换简体中文、繁體中文和 English，选择浅色、深色或跟随系统。主面板右上角的太阳和月亮按钮可以快速切换。语言与主题即时保存，语音识别语言可在“语音”里单独配置。
 - **任务页**。点击示例可将文字填入输入框，编辑后按 Enter 发送。Shift+Enter 换行。
 - **English**. Open Settings → 外观 (Appearance) → 界面语言 (Interface language) and choose English. Theme and language changes apply immediately.
 

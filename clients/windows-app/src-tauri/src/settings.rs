@@ -162,7 +162,7 @@ impl Settings {
     /// stay in range.
     pub fn normalized(mut self) -> Settings {
         let d = Settings::default();
-        if !matches!(self.language.as_str(), "zh-CN" | "en") {
+        if !matches!(self.language.as_str(), "zh-CN" | "zh-TW" | "en") {
             self.language = d.language;
         }
         if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
@@ -307,6 +307,12 @@ mod tests {
         s.theme = "light".into();
         let mut loaded = serde_json::from_str::<Settings>(&serde_json::to_string(&s).unwrap()).unwrap().normalized();
         assert_eq!((&*loaded.language, &*loaded.theme, &*loaded.stt_language), ("en", "light", "ja"));
+        loaded.language = "zh-TW".into();
+        let dir = std::env::temp_dir().join(format!("ff-language-{}", std::process::id()));
+        loaded.save(&dir).unwrap();
+        assert_eq!(Settings::load(&dir), loaded);
+        let _ = std::fs::remove_file(Settings::path(&dir));
+        let _ = std::fs::remove_dir(&dir);
         loaded.theme = "unknown".into();
         assert_eq!(loaded.normalized().theme, "system");
         for v in VENDORS {

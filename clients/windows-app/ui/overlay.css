@@ -21,3 +21,5 @@ html, body { margin: 0; width: 100%; height: 100%; background: transparent; over
 }
 :root[data-scheme=light] .status { border-color:#e0e4ea; border-left-color:#ff6a35; }
 :root[data-scheme=light] .status .k { color:#626d7e; }
+
+html[lang="zh-TW"] body { font-family:"Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",sans-serif }

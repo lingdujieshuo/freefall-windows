@@ -562,11 +562,19 @@ fn hide_quietly(w: &WebviewWindow) {
     let _ = w.hide();
 }
 
+fn confirm_title(language: &str) -> &'static str {
+    match language {
+        "en" => "Freefall approval",
+        "zh-TW" => "Freefall 確認",
+        _ => "Freefall 确认",
+    }
+}
+
 /// The confirmation window: never focused, so a click on it leaves the
 /// keyboard focus where the agent works.
-fn create_confirm(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+fn create_confirm(app: &AppHandle, language: &str) -> tauri::Result<WebviewWindow> {
     let w = WebviewWindowBuilder::new(app, "confirm", WebviewUrl::App("confirm.html".into()))
-        .title("Freefall 确认")
+        .title(confirm_title(language))
         .decorations(false)
         .always_on_top(true)
         .skip_taskbar(true)
@@ -787,10 +795,10 @@ fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, pressed: bool) {
 }
 
 fn tray_menu(app: &AppHandle, language: &str) -> tauri::Result<Menu<tauri::Wry>> {
-    let labels = if language == "en" {
-        ["Show panel", "Stop task", "Restart engine", "Quit Freefall"]
-    } else {
-        ["显示面板", "停止当前任务", "重启大脑", "退出 Freefall"]
+    let labels = match language {
+        "en" => ["Show panel", "Stop task", "Restart engine", "Quit Freefall"],
+        "zh-TW" => ["顯示面板", "停止目前的任務", "重新啟動引擎", "結束 Freefall"],
+        _ => ["显示面板", "停止当前任务", "重启大脑", "退出 Freefall"],
     };
     let show = MenuItem::with_id(app, "show", labels[0], true, None::<&str>)?;
     let stop = MenuItem::with_id(app, "stop", labels[1], true, None::<&str>)?;
@@ -818,6 +826,9 @@ fn native_theme(app: &AppHandle, theme: &str) {
 
 fn apply_appearance(app: &AppHandle, settings: &Settings) {
     native_theme(app, &settings.theme);
+    if let Some(w) = app.get_webview_window("confirm") {
+        let _ = w.set_title(confirm_title(&settings.language));
+    }
     if let Some(tray) = app.tray_by_id("freefall")
         && let Ok(menu) = tray_menu(app, &settings.language)
     {
@@ -928,7 +939,7 @@ pub fn run() {
             build_tray(&handle, &settings.language)?;
             native_theme(&handle, &settings.theme);
             create_overlay(&handle)?;
-            create_confirm(&handle)?;
+            create_confirm(&handle, &settings.language)?;
             if let Err(e) = apply_capture_settings(&handle, &settings) {
                 eprintln!("{e}");
             }

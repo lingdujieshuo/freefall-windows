@@ -4,7 +4,10 @@ const ui = (() => {
   let language = "zh-CN";
   let theme = "system";
   const system = matchMedia("(prefers-color-scheme: dark)");
-  const t = (zh, en) => language === "en" ? en : zh;
+  const t = (zh, en) => {
+    if (language === "zh-TW") return traditionalChinese.get(zh) ?? zh;
+    return language === "en" ? en : zh;
+  };
   const labels = {
     Connecting: ["连接大脑…", "Connecting…"], Capturing: ["截取共享画面…", "Capturing screen…"],
     Submitted: ["已发送，等待接收…", "Submitted…"], Recording: ["录音中，松开发送…", "Recording… Release to send"],
@@ -35,7 +38,24 @@ const ui = (() => {
     ["模型 20 秒没有回应：本机大模型看一张截图可能要几十秒，请稍等；一直没反应就点右上角“就绪”看大脑日志。", "No reply after 20 seconds. Local models can take longer. Open the status menu to view logs."],
   ]);
   function message(s) {
-    if (!s || language !== "en") return s;
+    if (!s || language === "zh-CN") return s;
+    if (language === "zh-TW") {
+      if (traditionalChinese.has(s)) return traditionalChinese.get(s);
+      if (s.startsWith("LocModel 里正在运行的模型不能看图")) {
+        return "請在 LocModel 選擇可辨識圖片的視覺模型並載入視覺元件（mmproj）。";
+      }
+      // Keep app names and diagnostic details intact.
+      return s.replace(/^只共享 (.+) 的窗口$/, "只分享 $1 的視窗")
+        .replace(/^超过 (\d+) 秒，任务已结束$/, "超過 $1 秒，任務已結束")
+        .replace(/^大脑没有运行：在设置里保存一次可重新启动$/, "引擎尚未執行，請在設定中儲存一次以重新啟動")
+        .replace(/^大脑没有运行：/, "引擎尚未執行 · ")
+        .replace(/^找不到正在运行的 /, "找不到正在執行的 ")
+        .replace(/^已松开: /, "已放開 · ")
+        .replace(/^启动系统记事本失败：/, "啟動系統記事本失敗 · ")
+        .replace(/^打开麦克风失败: /, "開啟麥克風失敗 · ")
+        .replace(/^麦克风: /, "麥克風 · ")
+        .replace(/^凭据管理器拒绝保存 (.+)，本次运行有效$/, "認證管理員無法儲存 $1，僅本次執行有效");
+    }
     if (s.startsWith("LocModel 里正在运行的模型不能看图")) return "Choose a vision model in LocModel and load its vision component (mmproj).";
     return messages.get(s) || s.replace(/^大脑没有运行：/, "Engine offline · ").replace("在设置里保存一次可重新启动", "Save in Settings to restart").replace(/^找不到正在运行的 /, "App not running · ").replace(/^只共享 (.+) 的窗口$/, "Only $1").replace(/^超过 (\d+) 秒，任务已结束$/, "Time limit reached ($1 s)").replace(/^已松开: /, "Released: ");
   }
@@ -44,7 +64,7 @@ const ui = (() => {
     document.documentElement.dataset.scheme = dark() ? "dark" : "light";
   }
   function apply(lang, color) {
-    language = lang === "en" ? "en" : "zh-CN";
+    language = ["zh-TW", "en"].includes(lang) ? lang : "zh-CN";
     theme = color || "system";
     document.documentElement.lang = language;
     paint();

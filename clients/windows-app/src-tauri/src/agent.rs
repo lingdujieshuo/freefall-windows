@@ -211,15 +211,15 @@ fn notepad_request(text: &str) -> Option<&str> {
         })
     }
     let t = text.trim();
-    let t = strip(t, &["请帮我", "麻烦帮我", "帮我", "请", "麻烦", "先"]).unwrap_or(t);
-    let t = strip(t, &["打开", "启动", "open "])?;
+    let t = strip(t, &["请帮我", "麻烦帮我", "帮我", "请", "麻烦", "請幫我", "麻煩幫我", "幫我", "請", "麻煩", "先"]).unwrap_or(t);
+    let t = strip(t, &["打开", "启动", "開啟", "打開", "啟動", "open "])?;
     let t = strip(t, &["windows"]).unwrap_or(t);
-    let t = strip(t, &["系统自带的", "系统自带", "自带的", "系统", "自带"]).unwrap_or(t);
-    let rest = strip(t, &["记事本", "notepad.exe", "notepad"])?;
+    let t = strip(t, &["系统自带的", "系统自带", "自带的", "系统", "自带", "系統內建的", "系統內建", "內建的", "系統", "內建"]).unwrap_or(t);
+    let rest = strip(t, &["记事本", "記事本", "notepad.exe", "notepad"])?;
     if rest.trim_matches(['。', '.', '！', '!']).is_empty() {
         return Some("");
     }
-    strip(rest, &["，", ",", "。", "并且", "并", "然后", "and "])
+    strip(rest, &["，", ",", "。", "并且", "并", "然后", "並且", "並", "然後", "and "])
 }
 
 fn run_task(
@@ -599,6 +599,9 @@ mod tests {
             assert_eq!(notepad_request(t), Some(""), "{t}");
         }
         assert_eq!(notepad_request("打开记事本，输入 Hello"), Some("输入 Hello"));
+        assert_eq!(notepad_request("請幫我開啟 Windows 內建的記事本"), Some(""));
+        assert_eq!(notepad_request("開啟記事本，撰寫一段週報開頭"), Some("撰寫一段週報開頭"));
+        assert_eq!(notepad_request("打開 Notepad++"), None);
         for t in ["打开Notepad++", "打开 Notepad ++", "不要打开记事本", "打开记事本文件", "打开记事本++", "打开notepad.exe.bat", "输入打开记事本"] {
             assert_eq!(notepad_request(t), None, "{t}");
         }

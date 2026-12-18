@@ -555,7 +555,7 @@ async function saveSettings() {
     show("task");
     await refresh();
   } catch (e) {
-    toast(tr("保存失败 · ", "Save failed · ") + e);
+    toast(tr("保存失败 · ", "Save failed · ") + ui.message(String(e)));
   } finally {
     savingSettings = false;
     $("saveSettings").disabled = false;
@@ -655,7 +655,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (state) state.brain = e.payload;
     renderBrain(e.payload);
   });
-  await listen("toast", (e) => toast(String(e.payload), 6000));
+  await listen("toast", (e) => toast(ui.message(String(e.payload)), 6000));
   await listen("speech-progress", (e) => onSpeechProgress(e.payload));
   await listen("talk-shortcut", (e) => {
     // The shortcut started or ended a recording in the Rust side.

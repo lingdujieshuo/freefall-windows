@@ -18,7 +18,7 @@ const {chromium} = require("playwright");
         base_url: ["locmodel","ollama","lmstudio","openai-compatible"].includes(id) ? "http://localhost:8686/v1" : null
       }));
       const state = {
-        vendors, version:"0.2.7", brain:{status:"ready"}, keys:{OPENAI_API_KEY:true},
+        vendors, version:"0.2.8", brain:{status:"ready"}, keys:{OPENAI_API_KEY:true},
         settings:{language:"zh-CN", theme:"system", mode:"drive",vendor:"locmodel",model:"Qwen4-VL",
           drive_accepted:true, base_url:"http://127.0.0.1:8686/v1", stt:"auto", stt_language:"zh",
           talk_shortcut:"Ctrl+Alt+Space",panel_shortcut:"Ctrl+Alt+F",coords:"auto",task_seconds:180,decider:"local",overlay:true}
@@ -89,6 +89,25 @@ const {chromium} = require("playwright");
     assert.equal(await page.getAttribute('[data-section="models"]', "aria-pressed"),"false");
     assert.equal(await page.getAttribute('[data-section="display"]', "aria-pressed"),"true");
     await shot("display");
+    await page.selectOption("#language","zh-TW");
+    assert.equal(await page.getAttribute("html","lang"),"zh-TW");
+    assert.equal(await page.textContent("#viewSettings h2"),"設定");
+    assert.equal(await page.textContent("#saveSettings span"),"儲存並重新啟動引擎");
+    assert.equal(await page.inputValue("#sttLanguage"),"zh");
+    assert.equal(await page.inputValue("#model"),"gemini-3.1-flash-lite");
+    assert.equal(await page.inputValue(key),"test-only");
+    assert.equal(await page.inputValue("#input"),"打开记事本，写一段周报开头");
+    assert.equal(await page.getAttribute("#refreshApps","title"),"重新整理應用程式清單");
+    assert.equal(await page.textContent(".suggestions button span"),"開啟記事本，撰寫一段週報開頭");
+    assert.equal(await page.evaluate(()=>ui.message("只共享 简体应用 的窗口")),"只分享 简体应用 的視窗");
+    await shot("traditional");
+    for (const id of ["models","voice","safety","display"]) {
+      await click('[data-section="'+id+'"]');
+      assert(await page.evaluate(()=>document.getElementById("scrollSettings").scrollWidth <= document.getElementById("scrollSettings").clientWidth+1),id);
+    }
+    await page.selectOption("#language","zh-CN");
+    assert.equal(await page.textContent("#viewSettings h2"),"设置");
+    await page.selectOption("#language","zh-TW");
     await page.selectOption("#language","en");
     await click('[data-theme="dark"]');
     assert.equal(await page.getAttribute("html","lang"),"en");
@@ -137,6 +156,22 @@ const {chromium} = require("playwright");
     await shot("confirm");
     assert.equal(await page.textContent("#yes"),"Allow task");
     assert(await page.evaluate(()=>document.body.scrollHeight<=innerHeight));
+    await page.evaluate(()=>{
+      window.handlers.appearance({payload:["zh-TW","dark"]});
+      window.handlers["confirm-show"]({payload:{summary:"后台 · 共享整个主屏幕\n打开记事本",task:true,countdown_s:60,confirm_id:"demo-tw"}});
+    });
+    assert.equal(await page.textContent("#summary"),"背景 · 分享整個主螢幕\n打开记事本");
+    assert.equal(await page.textContent("#yes"),"允許本次任務");
+    assert(await page.evaluate(()=>document.body.scrollHeight<=innerHeight));
+    await shot("approval-tw");
+    await open("overlay.html");
+    await page.evaluate(()=>{
+      window.handlers.appearance({payload:["zh-TW","light"]});
+      window.handlers["overlay-status"]({payload:{kind:"label",label:"Working"}});
+    });
+    assert.equal(await page.textContent("#status .k"),"執行中…");
+    await page.evaluate(()=>window.handlers["overlay-status"]({payload:{kind:"say",text:"保持原文，打开记事本"}}));
+    assert.match(await page.textContent("#status"),/保持原文，打开记事本/);
     assert.deepEqual(errors,[]);
     console.log("Ten providers, isolation, async detection, locale, theme, small layouts and approvals OK");
   } finally {await browser.close();}
