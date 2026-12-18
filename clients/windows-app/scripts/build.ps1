@@ -15,6 +15,7 @@
   powershell -ExecutionPolicy Bypass -File clients\windows-app\scripts\build.ps1
   powershell -ExecutionPolicy Bypass -File clients\windows-app\scripts\build.ps1 -SkipBrain
 #>
+[CmdletBinding()]
 param(
   # Empty: find Python 3.13 by itself (py launcher, then the usual folders).
   [string] $HostPython = "",
@@ -31,10 +32,10 @@ $Python = Join-Path $App "brain\python\python.exe"
 # A full python.org Python 3.13 that runs pip (the bundled one is 3.13 too).
 function Find-HostPython([string] $Given) {
   if ($Given) {
-    if (Test-Path -LiteralPath $Given) { return $Given }
-    $cmd = Get-Command $Given -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $Given -PathType Leaf) { return (Resolve-Path -LiteralPath $Given).Path }
+    $cmd = Get-Command $Given -CommandType Application -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
-    Write-Host "not found: $Given; looking for Python 3.13 elsewhere"
+    throw "Cannot find -HostPython '$Given'. Specify python.exe or omit -HostPython for auto-detection."
   }
   $py = Get-Command py -ErrorAction SilentlyContinue
   if ($py) {
@@ -58,12 +59,15 @@ if ($SkipBrain -and (Test-Path -LiteralPath $Python)) {
 } else {
   $HostPython = Find-HostPython $HostPython
   Write-Host "host Python: $HostPython"
+  & $HostPython -I -c "import sys, struct; sys.exit(0 if sys.version_info[:2] == (3, 13) and struct.calcsize('P') == 8 else 1)"
+  if ($LASTEXITCODE -ne 0) { throw "The build requires 64-bit Python 3.13." }
   & (Join-Path $Here "build-brain.ps1") -HostPython $HostPython
   if (-not (Test-Path -LiteralPath $Python)) { throw "build-brain.ps1 did not stage brain\python\python.exe" }
 }
 
 # Long checkout paths break the MSVC linker (260 characters): build in a short folder.
 if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = "C:\ff-target" }
+$env:CARGO_TARGET_DIR = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:CARGO_TARGET_DIR)
 Write-Host "cargo target: $env:CARGO_TARGET_DIR"
 
 # Windows PowerShell 5.1 turns a native command's redirected stderr into an
@@ -92,9 +96,10 @@ try {
 }
 
 $Bundle = Join-Path $env:CARGO_TARGET_DIR "release\bundle\nsis"
-Get-ChildItem -LiteralPath $Bundle -Filter "*.exe" | ForEach-Object {
-  $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash
-  Write-Host "built $($_.FullName)"
-  Write-Host "sha256 $hash"
-}
+$Config = Get-Content -LiteralPath (Join-Path $App "tauri.conf.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+$Installer = Join-Path $Bundle "$($Config.productName)_$($Config.version)_x64-setup.exe"
+if (-not (Test-Path -LiteralPath $Installer -PathType Leaf)) { throw "Installer not found: $Installer" }
+$Hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $Installer).Hash
+Write-Host "built $Installer"
+Write-Host "sha256 $Hash"
 Write-Host "Not signed. To sign it, use your own certificate (signtool / Azure Trusted Signing)."

@@ -46,6 +46,8 @@
 | [安装版 EXE](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.8/Freefall_0.2.8_x64-setup.exe) | 按当前用户安装，无需管理员权限。 |
 | [免安装版 ZIP](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.8/Freefall_0.2.8_x64-portable.zip) | 完整解压到较短的路径，例如 `D:\Freefall`，双击 `freefall-desktop.exe`。保留同目录的 `brain` 文件夹。 |
 
+**想自己编译？** 查看[从 GitHub 拉取源码并一键生成 Windows 安装包](#从源码构建)。准备好环境后，在仓库根目录运行 `.\build.cmd` 即可。
+
 两个版本均内置 Python 运行环境，视觉模型和离线语音模型需要另行准备。免安装版沿用当前 Windows 用户的设置、缓存和凭据。切换版本前，请先从系统托盘退出正在运行的 Freefall。
 
 程序尚未签名。可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.8/SHA256SUMS.txt) 验证文件。
@@ -142,24 +144,96 @@
 
 ## 从源码构建
 
-需要：
+在 Windows 10/11 x64 上，用 PowerShell 从 GitHub 拉取源码，就能在本机生成可双击安装的 `.exe`。编译时无需配置 API Key、启动 LocModel、下载模型或安装 Node.js。
 
-- Rust（MSVC 工具链）和 Visual Studio 生成工具（“使用 C++ 的桌面开发”）
-- python.org 的 **Python 3.13**（用来给内置大脑安装依赖；安装包里带的是官方签名的嵌入式 Python）
-- Windows 自带的 PowerShell 即可（5.1 或 7 都行）
+### 1. 准备编译环境（首次）
+
+需要 Git、64 位 Python **3.13**、Visual Studio 2022 的 **使用 C++ 的桌面开发** 工作负载（含 MSVC 和 Windows SDK），以及 Rust 的 x64 MSVC 工具链。已装好的项目可以跳过。
+
+使用 WinGet 的电脑可以在 PowerShell 里逐行执行以下命令。安装生成工具时，按 Windows 提示授权并等待安装完成。
 
 ```powershell
-git clone https://github.com/lingdujieshuo/freefall-windows
-cd freefall-windows
-powershell -ExecutionPolicy Bypass -File clients\windows-app\scripts\build.ps1   # 自动找 Python 3.13，也可加 -HostPython 路径
+winget install -e --id Git.Git
+winget install -e --id Python.Python.3.13
+winget install -e --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+winget install -e --id Rustlang.Rustup
 ```
 
-脚本做两件事：
+已有 Visual Studio 或 Build Tools 的电脑，可在 Visual Studio Installer 中选择「修改」，勾选「使用 C++ 的桌面开发」。也可参考 [Tauri 的 Windows 环境说明](https://v2.tauri.app/start/prerequisites/)和 [Microsoft 的 C++ 生成工具组件清单](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools?view=vs-2022)。
 
-1. `clients\windows-app\scripts\build-brain.ps1`：下载并校验 python.org 嵌入式 Python 3.13（SHA-256 固定、逐个校验签名），按哈希锁文件 `scripts\brain-lock-windows.txt` 安装依赖，放到 `clients\windows-app\src-tauri\brain\`。
-2. `cargo tauri build`：生成 NSIS 安装包，位置是 `C:\ff-target\release\bundle\nsis\Freefall_0.2.4_x64-setup.exe`（构建目录放在 `C:\ff-target`，避免 Windows 260 字符路径限制）。
+安装后若提示重启，请先重启电脑。然后**重新打开 PowerShell**，检查工具是否可用。
 
-已经生成过大脑、只改了界面或 Rust 代码时：`build.ps1 -SkipBrain`。
+```powershell
+git --version
+py -3.13 --version
+rustc -vV
+cargo --version
+```
+
+确认 Python 显示 `3.13.x`，Rust 的 `host` 为 `x86_64-pc-windows-msvc`。如果 Rust 使用其他工具链，可在当前窗口运行下面两行，关闭窗口后恢复原有选择。
+
+```powershell
+rustup toolchain install stable-x86_64-pc-windows-msvc
+$env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-msvc"
+```
+
+### 2. 首次拉取并编译
+
+复制下面整段到 PowerShell。源码会放在当前用户目录的 `freefall-windows` 文件夹里。如果已经用 Git 拉取过，请直接用第 4 步。
+
+> 一键脚本随 `main` 分支提供。v0.2.8 发布时的源码压缩包中还没有根目录的 `build.cmd`，请使用下面的命令获取包含脚本的源码。
+
+```powershell
+$repo = Join-Path $HOME "freefall-windows"
+git clone --branch main https://github.com/lingdujieshuo/freefall-windows.git "$repo"
+if ($LASTEXITCODE -eq 0) { & "$repo\build.cmd" }
+```
+
+也可以在仓库根目录双击 [build.cmd](build.cmd)，或在该目录打开 PowerShell 执行以下命令。
+
+```powershell
+.\build.cmd
+```
+
+请保持联网。[构建脚本](clients/windows-app/scripts/build.ps1)会下载并校验嵌入式 Python，按[锁定清单](scripts/brain-lock-windows.txt)安装依赖，再调用 Tauri 编译并打包。缺少 Tauri CLI 2 时脚本会自动安装。首次编译耗时较长，建议在 PowerShell 中运行，方便查看进度和错误。
+
+### 3. 找到安装包
+
+看到 `Running makensis` 时，脚本正在压缩安装文件。这一步可能几分钟都没有新输出，请等到出现 `built` 和 `sha256` 两行再打开安装包。
+
+成功后，终端的 `built` 行会显示安装包的完整路径，`sha256` 行会给出本次构建的校验值。以 v0.2.8 为例，默认生成的文件如下。
+
+```text
+C:\ff-target\release\bundle\nsis\Freefall_0.2.8_x64-setup.exe
+```
+
+双击 `Freefall_版本号_x64-setup.exe` 安装。版本号取自 [tauri.conf.json](clients/windows-app/src-tauri/tauri.conf.json)。本地构建的安装包未签名，Windows 可能会显示 SmartScreen 提示。
+
+如果设置过 `CARGO_TARGET_DIR`，请以终端输出为准。下面的命令可以打开安装包目录。
+
+```powershell
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { "C:\ff-target" }
+Invoke-Item (Join-Path $target "release\bundle\nsis")
+```
+
+### 4. 以后更新源码并重新编译
+
+在 `main` 分支上使用以下命令。如果源码放在其他位置，请把第一行改成实际的仓库目录。更新失败时不会继续编译。
+
+```powershell
+$repo = Join-Path $HOME "freefall-windows"
+git -C "$repo" pull --ff-only
+if ($LASTEXITCODE -eq 0) { & "$repo\build.cmd" }
+```
+
+### 常见问题
+
+- **找不到 Python 3.13**。在仓库根目录运行 `.\build.cmd -HostPython "C:\Python313\python.exe"`，将路径换成实际的 64 位 Python 3.13 解释器。
+- **找不到 `link.exe` 或 Windows SDK**。打开 Visual Studio Installer，检查是否已安装 C++ 桌面开发工作负载和 Windows SDK。缺少 `msvcp140.dll` 或 `msvcp140_1.dll` 时运行 `winget install -e --id Microsoft.VCRedist.2015+.x64`。
+- **默认输出目录不可写**。在当前窗口执行 `$env:CARGO_TARGET_DIR = "D:\ff-target"`，换成自己有写入权限的短路径，再运行 `.\build.cmd`。
+- **只改了界面或 Rust 代码**。同一份源码已完整编译成功后，可在仓库根目录运行 `.\build.cmd -SkipBrain` 复用内置 Python 环境。拉取更新或修改 Python 代码、依赖后请运行完整的 `.\build.cmd`。
+
+### 可选的本地视觉模型测试
 
 要验证本机的视觉模型，可启动 LocModel 和支持看图的 Qwen4，安装好 Whisper Small，在仓库根目录运行下列测试。第一项用固定的蓝色矩形图片和模拟输入测试接管，第二项只在本机演练模式连续截取五次真实屏幕，使用脚本模型，不发送真实输入。
 
@@ -201,6 +275,7 @@ FREEFALL_PYTHON=/path/to/python cargo test               # 应用自身 + 用真
 ## 目录结构
 
 ```
+build.cmd         Windows 一键编译入口
 clients/windows-app/          ← 本仓库新增：Windows 托盘应用
   src-tauri/src/
     lib.rs        托盘、窗口、浮层、快捷键、Tauri 命令
