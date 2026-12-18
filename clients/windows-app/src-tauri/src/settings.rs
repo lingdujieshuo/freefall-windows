@@ -270,6 +270,7 @@ pub fn brain_toml(s: &Settings, data_dir: &Path, has_key: &dyn Fn(&str) -> bool,
         t.push_str(&format!("stt_language = {}\n", toml_str(s.stt_language.trim())));
     }
     t.push_str(&format!("coordinate_space = {}\n", toml_str(&s.coords)));
+    t.push_str(&format!("max_seconds = {}\n", s.task_seconds));
     t.push_str(&format!("log_sessions = {}\n", s.log_sessions));
     t.push_str(&format!("data_dir = {}\n", toml_str(&data_dir.to_string_lossy())));
     t.push_str(&format!("runs_dir = {}\n", toml_str(&data_dir.join("runs").to_string_lossy())));

@@ -1581,8 +1581,25 @@ def exit_with_app(stdin=None) -> None:
 
     def watch():
         try:
-            while stream.read(4096):
-                pass
+            if sys.platform == "win32":
+                # A blocking stdin read can stall OpenBLAS during DLL loading
+                # and then every import on the server (including the first JPEG).
+                # The parent owns the write end. Never wait inside a pipe read.
+                import _winapi
+                import msvcrt
+
+                fd = stream.fileno()
+                handle = msvcrt.get_osfhandle(fd)
+                while True:
+                    available, _ = _winapi.PeekNamedPipe(handle, 0)
+                    if available:
+                        if not os.read(fd, min(available, 4096)):
+                            break
+                    else:
+                        time.sleep(0.2)
+            else:
+                while stream.read(4096):
+                    pass
         except (OSError, ValueError):
             pass
         os.kill(os.getpid(), signal.SIGTERM)

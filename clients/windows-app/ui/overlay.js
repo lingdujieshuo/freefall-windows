@@ -9,7 +9,10 @@ const ink = document.getElementById("ink");
 const companion = document.getElementById("companion");
 const tag = document.getElementById("tag");
 const status = document.getElementById("status");
-const LABELS = { Thinking: "思考中…", Working: "执行中…", Listening: "待命", Paused: "已暂停", Transcribing: "识别语音…" };
+const LABELS = {
+  Connecting: "连接大脑…", Capturing: "正在截取共享画面…", Submitted: "已发送，等待大脑接收…", Recording: "录音中，松开发送…",
+  Thinking: "思考中…", Working: "执行中…", Listening: "待命", Paused: "已暂停", Transcribing: "识别语音…",
+};
 
 function clearInk() {
   for (const n of [...ink.querySelectorAll(".shape")]) n.remove();
@@ -68,7 +71,7 @@ listen("overlay-status", (e) => {
   else if (ev.kind === "say") setStatus("Freefall", ev.text);
   else if (ev.kind === "confirm") setStatus("需要确认（在面板里回答）", ev.summary);
   else if (ev.kind === "finished") {
-    setStatus(ev.ok ? "完成" : "已结束", ev.reason);
+    setStatus(ev.ok && ev.reason === "完成" ? "完成" : "已结束", ev.reason);
     setTimeout(() => companion.classList.add("hidden"), 1500);
   }
 });

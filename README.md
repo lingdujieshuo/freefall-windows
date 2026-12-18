@@ -39,7 +39,16 @@
 
 ## 安装
 
-在 [Releases](../../releases) 下载 `Freefall_x.y.z_x64-setup.exe` 安装（按用户安装，无需管理员）。安装包还没有代码签名，SmartScreen 提示时点“更多信息 → 仍要运行”。
+### Windows x64 下载 · [v0.2.4 发布说明](https://github.com/lingdujieshuo/freefall-windows/releases/tag/v0.2.4)
+
+| 版本 | 使用方法 |
+|---|---|
+| [安装版 EXE](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.4/Freefall_0.2.4_x64-setup.exe) | 按当前用户安装，无需管理员权限。 |
+| [免安装版 ZIP](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.4/Freefall_0.2.4_x64-portable.zip) | 完整解压到较短的路径，例如 `D:\Freefall`，双击 `freefall-desktop.exe`。保留同目录的 `brain` 文件夹。 |
+
+两个版本均内置 Python 运行环境，视觉模型和离线语音模型需要另行准备。免安装版沿用当前 Windows 用户的设置、缓存和凭据。切换版本前，请先从系统托盘退出正在运行的 Freefall。
+
+程序尚未签名。可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.4/SHA256SUMS.txt) 验证文件。
 
 需要 Windows 10 2004 或更高版本（Windows 11 推荐），WebView2 运行时（Windows 10/11 已自带）。
 
@@ -57,6 +66,17 @@
 5. 回到主面板，选模式，输入任务或按住 `Ctrl+Alt+Space` 说话。
 
 关闭面板只是隐藏到托盘；`Ctrl+Alt+F` 或单击托盘图标重新打开。
+
+### 0.2.4 接管模式排查
+
+旧版在 Windows 上同时启用离线语音和屏幕识别时，监控父进程的管道读取可能阻塞 NumPy 加载，首帧截图无法解码。此时本机模型和云端 API 都收不到任务。0.2.4 改用非阻塞管道检查，保留 Whisper 预加载。升级时请一并更新 `brain` 目录，单独替换桌面 EXE 无法修复旧版 Python 进程。
+
+1. 在 LocModel 启动带视觉组件的模型。设置里点“检测 LocModel”，核对正在运行的模型和地址，保存后等待“就绪”。
+2. 选择“演练”，发送“只移动鼠标到屏幕正中心一次，然后结束”。面板应依次显示连接、截取画面、发送、思考和执行。演练只会显示规划结果。
+3. 切到“接管”后，可以用同样的任务验证鼠标移动。操作行下方显示“已执行（鼠标/键盘）”表示系统接受了输入。若仅有模型回复，任务末尾会提示未执行操作。
+4. “已发送”后 15 秒仍未收到文字任务的接收确认，程序会报错。点击右上角状态可查看日志并重启大脑。若已到“思考中”，请核对模型服务运行状态和任务时限。
+
+“设置”里的“在本机保存运行日志”控制本地诊断记录。日志可能包含任务和输入文字，不保存截图。分享日志前请先检查敏感内容。
 
 ## 模式说明
 
@@ -93,9 +113,19 @@ powershell -ExecutionPolicy Bypass -File clients\windows-app\scripts\build.ps1  
 脚本做两件事：
 
 1. `clients\windows-app\scripts\build-brain.ps1`：下载并校验 python.org 嵌入式 Python 3.13（SHA-256 固定、逐个校验签名），按哈希锁文件 `scripts\brain-lock-windows.txt` 安装依赖，放到 `clients\windows-app\src-tauri\brain\`。
-2. `cargo tauri build`：生成 NSIS 安装包，位置是 `C:\ff-target\release\bundle\nsis\Freefall_0.2.3_x64-setup.exe`（构建目录放在 `C:\ff-target`，避免 Windows 260 字符路径限制）。
+2. `cargo tauri build`：生成 NSIS 安装包，位置是 `C:\ff-target\release\bundle\nsis\Freefall_0.2.4_x64-setup.exe`（构建目录放在 `C:\ff-target`，避免 Windows 260 字符路径限制）。
 
 已经生成过大脑、只改了界面或 Rust 代码时：`build.ps1 -SkipBrain`。
+
+要验证本机的视觉模型，可启动 LocModel 和支持看图的 Qwen4，安装好 Whisper Small，在仓库根目录运行下列测试。第一项用固定的蓝色矩形图片和模拟输入测试接管，第二项只在本机演练模式连续截取五次真实屏幕，使用脚本模型，不发送真实输入。
+
+```powershell
+$env:CARGO_TARGET_DIR = "C:\ff-target"
+Set-Location clients\windows-app\src-tauri
+$env:FREEFALL_PYTHON = (Resolve-Path brain\python\python.exe).Path
+cargo test --release --test brain_e2e local_vision_drive_with_speech_enabled -- --ignored --nocapture
+cargo test --release --test brain_e2e repeated_windows_capture -- --ignored
+```
 
 ### 开发调试
 

@@ -466,8 +466,8 @@ fn stop_talking(st: &AppState) {
 
 #[tauri::command]
 fn stop_task(st: tauri::State<'_, AppState>) {
-    stop_talking(&st);
     st.agent.stop();
+    stop_talking(&st);
 }
 
 #[tauri::command]
@@ -627,6 +627,9 @@ fn to_css(shape: OverlayShape, origin: (f64, f64), scale: f64) -> OverlayShape {
 }
 
 fn on_agent_event(app: &AppHandle, ev: UiEvent) {
+    if matches!(ev, UiEvent::Finished { .. }) {
+        stop_talking(&app.state::<AppState>());
+    }
     let _ = app.emit_to("main", "agent", ev.clone());
     let show_overlay = app
         .state::<AppState>()
@@ -653,8 +656,9 @@ fn on_agent_event(app: &AppHandle, ev: UiEvent) {
     }
     // Drive mode: a click on Send gave the panel the focus. Hand it back to
     // the app the user was in; the panel stays open behind it.
-    if let UiEvent::Started { mode, .. } = &ev
-        && mode == "drive"
+    // Keep pointer capture on the microphone button until the user releases it.
+    if (matches!(&ev, UiEvent::Started { mode, voice: false, .. } if mode == "drive")
+        || matches!(&ev, UiEvent::VoiceEnded { mode, .. } if mode == "drive"))
         && app
             .get_webview_window("main")
             .is_some_and(|m| m.is_focused().unwrap_or(false))
@@ -772,8 +776,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "show" => toggle_panel(app),
             "stop" => {
                 let st = app.state::<AppState>();
-                stop_talking(&st);
                 st.agent.stop();
+                stop_talking(&st);
             }
             "restart" => restart_brain(app),
             "quit" => app.exit(0),

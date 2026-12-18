@@ -9,9 +9,21 @@ use std::time::{Duration, Instant};
 
 use freefall_client_core::protocol::Mode;
 use freefall_desktop::agent::{Agent, Request, TaskOptions, UiEvent};
+use freefall_desktop::brain;
 use freefall_desktop::secrets::Secrets;
 use freefall_desktop::settings::Settings;
-use freefall_desktop::{brain, platform};
+
+// Even on Windows, the automated suite never shares the user's desktop or
+// posts input. A real capture backend belongs in a separate opt-in smoke test.
+fn fixture(_: &TaskOptions) -> Result<freefall_desktop::agent::Prepared, String> {
+    Ok(freefall_desktop::agent::Prepared {
+        backends: freefall_client_core::fakes::backends(None).0,
+        binding: None,
+        display: 1,
+        monitor: None,
+        keep: None,
+    })
+}
 
 fn python() -> Option<String> {
     std::env::var("FREEFALL_PYTHON").ok().filter(|p| !p.is_empty())
@@ -21,7 +33,10 @@ fn wait_finished(events: &Arc<Mutex<Vec<UiEvent>>>, id: u64) -> Vec<UiEvent> {
     let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
         let evs = events.lock().unwrap().clone();
-        if evs.iter().any(|e| matches!(e, UiEvent::Finished { id: i, .. } if *i == id)) {
+        if evs
+            .iter()
+            .any(|e| matches!(e, UiEvent::Finished { id: i, .. } if *i == id))
+        {
             return evs;
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -58,10 +73,7 @@ fn tasks_run_against_the_real_brain() {
 
     let events = Arc::new(Mutex::new(Vec::<UiEvent>::new()));
     let sink = events.clone();
-    let agent = Agent::spawn(
-        Arc::new(move |e| sink.lock().unwrap().push(e)),
-        Arc::new(platform::prepare),
-    );
+    let agent = Agent::spawn(Arc::new(move |e| sink.lock().unwrap().push(e)), Arc::new(fixture));
     let opts = |mode: Mode| TaskOptions {
         brain_url: b.url.clone(),
         owner_token: Some(b.token.clone()),
@@ -73,20 +85,43 @@ fn tasks_run_against_the_real_brain() {
 
     // 1. A typed request in dry-run: planned, nothing posted.
     let id = agent.submit(Request::Text("hi".into()), opts(Mode::DryRun)).unwrap();
-    assert!(agent.submit(Request::Text("again".into()), opts(Mode::DryRun)).is_err(), "one task at a time");
+    assert!(
+        agent.submit(Request::Text("again".into()), opts(Mode::DryRun)).is_err(),
+        "one task at a time"
+    );
     let evs = wait_finished(&events, id);
     let (ok, reason) = finished(&evs, id);
     assert!(ok, "dry run: {reason}\n{evs:#?}");
-    assert!(evs.iter().any(|e| matches!(e, UiEvent::Started { id: i, .. } if *i == id)));
+    assert!(
+        evs.iter()
+            .any(|e| matches!(e, UiEvent::Label { label, .. } if label == "Submitted"))
+    );
+    assert!(
+        !evs.iter()
+            .any(|e| matches!(e, UiEvent::Label { label, .. } if label == "Listening"))
+    );
+    assert!(
+        evs.iter()
+            .any(|e| matches!(e, UiEvent::Started { id: i, .. } if *i == id))
+    );
     let cmds: Vec<_> = evs
         .iter()
         .filter_map(|e| match e {
-            UiEvent::Command { id: i, line, ok, detail, .. } if *i == id => Some((line.clone(), *ok, detail.clone())),
+            UiEvent::Command {
+                id: i,
+                line,
+                ok,
+                detail,
+                ..
+            } if *i == id => Some((line.clone(), *ok, detail.clone())),
             _ => None,
         })
         .collect();
     assert!(!cmds.is_empty(), "the demo plans commands: {evs:#?}");
-    assert!(cmds.iter().all(|(line, _, _)| !line.starts_with("00")), "lines, not ids: {cmds:?}");
+    assert!(
+        cmds.iter().all(|(line, _, _)| !line.starts_with("00")),
+        "lines, not ids: {cmds:?}"
+    );
     eprintln!("dry-run commands: {cmds:#?}");
 
     // 2. Drive, with the owner proof: the brain accepts the session (the
@@ -95,19 +130,27 @@ fn tasks_run_against_the_real_brain() {
     let id = agent.submit(Request::Text("hi".into()), opts(Mode::Drive)).unwrap();
     let evs = wait_finished(&events, id);
     let (ok, reason) = finished(&evs, id);
-    assert!(!ok && reason.starts_with("dry_run_only"), "owner drive session: {reason}");
+    assert!(
+        !ok && reason.starts_with("dry_run_only"),
+        "owner drive session: {reason}"
+    );
     let mut stranger = opts(Mode::Drive);
     stranger.owner_token = None;
     let id = agent.submit(Request::Text("hi".into()), stranger).unwrap();
     let evs = wait_finished(&events, id);
     let (ok, reason) = finished(&evs, id);
-    assert!(!ok && !reason.starts_with("dry_run_only"), "no proof, no session: {reason}");
+    assert!(
+        !ok && !reason.starts_with("dry_run_only"),
+        "no proof, no session: {reason}"
+    );
     eprintln!("stranger: {reason}");
 
     // 3. Push to talk: PCM goes up, the fake STT hears "search".
     let (tx, rx) = channel();
     let id = agent.submit(Request::Voice(rx), opts(Mode::DryRun)).unwrap();
-    let tone: Vec<i16> = (0..24_000).map(|i| (((i as f32) * 0.06).sin() * 12_000.0) as i16).collect();
+    let tone: Vec<i16> = (0..24_000)
+        .map(|i| (((i as f32) * 0.06).sin() * 12_000.0) as i16)
+        .collect();
     for chunk in tone.chunks(2400) {
         tx.send(freefall_desktop::voice::to_bytes(chunk)).unwrap();
         std::thread::sleep(Duration::from_millis(20));
@@ -137,7 +180,7 @@ fn tasks_run_against_the_real_brain() {
     let id = agent.submit(Request::Text("hi".into()), opts(Mode::DryRun)).unwrap();
     agent.stop();
     let evs = wait_finished(&events, id);
-    eprintln!("after stop: {:?}", finished(&evs, id));
+    assert_eq!(finished(&evs, id), (true, "已停止".into()));
 
     assert!(b.exited().is_none(), "the brain is still up");
     drop(b);
@@ -167,7 +210,10 @@ fn fake_locmodel() -> u16 {
                         let head = String::from_utf8_lossy(&buf[..h]).to_ascii_lowercase();
                         let len = head
                             .lines()
-                            .find_map(|l| l.strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                            .find_map(|l| {
+                                l.strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                            })
                             .unwrap_or(0);
                         if buf.len() >= h + 4 + len {
                             break;
@@ -177,11 +223,19 @@ fn fake_locmodel() -> u16 {
                 let req = String::from_utf8_lossy(&buf);
                 if req.starts_with("GET") {
                     let body = r#"{"object":"list","data":[{"id":"Qwen3.6-27B-Q4_K_M.gguf"}]}"#;
-                    let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                    let _ = write!(
+                        c,
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
                 } else {
                     let chunk = serde_json::json!({"id":"x","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"say \"本机模型收到\"\ndone \"ok\"\n"}}]});
                     let sse = format!("data: {chunk}\n\ndata: [DONE]\n\n");
-                    let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sse}", sse.len());
+                    let _ = write!(
+                        c,
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sse}",
+                        sse.len()
+                    );
                 }
             });
         }
@@ -207,7 +261,7 @@ fn locmodel_is_found_and_plans() {
     let b = brain::start(&settings, &Secrets::new(), None, &dir).expect("brain starts");
     let events = Arc::new(Mutex::new(Vec::<UiEvent>::new()));
     let sink = events.clone();
-    let agent = Agent::spawn(Arc::new(move |e| sink.lock().unwrap().push(e)), Arc::new(platform::prepare));
+    let agent = Agent::spawn(Arc::new(move |e| sink.lock().unwrap().push(e)), Arc::new(fixture));
     let id = agent
         .submit(
             Request::Text("你好".into()),
@@ -226,9 +280,115 @@ fn locmodel_is_found_and_plans() {
     eprintln!("{evs:#?}");
     assert!(ok, "{reason}");
     assert!(
-        evs.iter().any(|e| matches!(e, UiEvent::Say { text, .. } if text.contains("本机模型收到"))),
+        evs.iter()
+            .any(|e| matches!(e, UiEvent::Say { text, .. } if text.contains("本机模型收到"))),
         "the LocModel reply reached the panel"
     );
+    let id = agent
+        .submit(
+            Request::Text("你好".into()),
+            TaskOptions {
+                brain_url: b.url.clone(),
+                owner_token: Some(b.token.clone()),
+                mode: Mode::Drive,
+                private: None,
+                drive_consent: true,
+                seconds: 40,
+            },
+        )
+        .unwrap();
+    let evs = wait_finished(&events, id);
+    assert!(finished(&evs, id).1.contains("未执行"), "{evs:#?}");
+    drop(b);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+#[ignore = "requires a local LocModel vision server and the bundled brain"]
+fn local_vision_drive_with_speech_enabled() {
+    assert!(python().is_some(), "set FREEFALL_PYTHON to the bundled python.exe");
+    let model = freefall_desktop::locmodel::detect()
+        .into_iter()
+        .find(|m| m.vision == Some(true) && !m.models.is_empty())
+        .expect("LocModel vision server");
+    let settings = Settings {
+        base_url: model.base_url,
+        model: model.models[0].clone(),
+        stt: "whisper:small".into(),
+        ..Settings::default()
+    };
+    let dir = std::env::temp_dir().join(format!("ff-vision-{}", std::process::id()));
+    let b = brain::start(&settings, &Secrets::new(), None, &dir).expect("brain starts");
+    let events = Arc::new(Mutex::new(Vec::<UiEvent>::new()));
+    let sink = events.clone();
+    let agent = Agent::spawn(Arc::new(move |e| sink.lock().unwrap().push(e)), Arc::new(fixture));
+    let id = agent
+        .submit(
+            Request::Text("点击蓝色矩形一次，然后结束".into()),
+            TaskOptions {
+                brain_url: b.url.clone(),
+                owner_token: Some(b.token.clone()),
+                mode: Mode::Drive,
+                private: None,
+                drive_consent: true,
+                seconds: 45,
+            },
+        )
+        .unwrap();
+    let evs = wait_finished(&events, id);
+    eprintln!("{evs:#?}");
+    assert!(finished(&evs, id).0);
+    assert!(
+        evs.iter()
+            .any(|e| matches!(e, UiEvent::Command { line, ok: true, detail, .. }
+        if line.starts_with("click ") && detail == "hid-events"))
+    );
+    drop(b);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "captures the real screen in dry-run with the local fake provider"]
+fn repeated_windows_capture() {
+    assert!(python().is_some(), "set FREEFALL_PYTHON to the bundled python.exe");
+    let settings = Settings {
+        vendor: "fake".into(),
+        model: "demo".into(),
+        stt: "whisper:small".into(),
+        log_sessions: false,
+        ..Settings::default()
+    };
+    let dir = std::env::temp_dir().join(format!("ff-screen-{}", std::process::id()));
+    let b = brain::start(&settings, &Secrets::new(), None, &dir).expect("brain starts");
+    let events = Arc::new(Mutex::new(Vec::<UiEvent>::new()));
+    let sink = events.clone();
+    let agent = Agent::spawn(
+        Arc::new(move |e| sink.lock().unwrap().push(e)),
+        Arc::new(freefall_desktop::platform::prepare),
+    );
+    for _ in 0..5 {
+        let id = agent
+            .submit(
+                Request::Text("hi".into()),
+                TaskOptions {
+                    brain_url: b.url.clone(),
+                    owner_token: Some(b.token.clone()),
+                    mode: Mode::DryRun,
+                    private: None,
+                    drive_consent: false,
+                    seconds: 20,
+                },
+            )
+            .unwrap();
+        let evs = wait_finished(&events, id);
+        assert!(finished(&evs, id).0, "{evs:#?}");
+        assert!(
+            evs.iter()
+                .any(|e| matches!(e, UiEvent::Command { id: i, line, ok: true, detail, .. }
+            if *i == id && line.starts_with("click ") && detail.starts_with("dry-run")))
+        );
+    }
     drop(b);
     let _ = std::fs::remove_dir_all(&dir);
 }

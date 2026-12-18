@@ -42,6 +42,7 @@ const KEY_NAMES = {
   OPENAI_COMPATIBLE_API_KEY: "OpenAI 兼容接口",
 };
 const LABELS = {
+  Connecting: "连接大脑…", Capturing: "正在截取共享画面…", Submitted: "已发送，等待大脑接收…", Recording: "录音中，松开发送…",
   Thinking: "思考中…", Working: "执行中…", Listening: "待命", Paused: "已暂停", Waiting: "等待中…",
   Checking: "检查中…", Transcribing: "识别语音…", Done: "完成",
 };
@@ -50,7 +51,7 @@ let state = null;
 let mode = "dry-run";
 let busy = false;
 let talking = false;
-let currentTask = 0;
+let micStart = null;
 let pendingKeys = {};
 let confirmTimer = null;
 let confirmId = null;
@@ -158,35 +159,52 @@ function checkScope() {
 async function send() {
   const text = $("input").value.trim();
   if (!text || busy || !checkScope()) return;
+  setBusy(true);
+  const item = addItem("user", text);
   try {
-    currentTask = await invoke("run_text", { text, mode, private: scopeValue() });
-    addItem("user", text);
-    $("input").value = "";
-    setBusy(true);
+    await invoke("run_text", { text, mode, private: scopeValue() });
+    if ($("input").value.trim() === text) $("input").value = "";
   } catch (e) {
+    item.remove();
+    setBusy(false);
     toast(String(e));
   }
 }
 
 async function talkStart() {
   if (talking || busy || !checkScope()) return;
+  setBusy(true);
+  talking = true;
+  $("mic").classList.add("rec");
+  $("mic").textContent = "● 正在听…松开结束";
   try {
-    currentTask = await invoke("talk_start", { mode, private: scopeValue() });
-    talking = true;
-    $("mic").classList.add("rec");
-    $("mic").textContent = "● 正在听…松开结束";
-    setBusy(true);
+    micStart = invoke("talk_start", { mode, private: scopeValue() });
+    await micStart;
   } catch (e) {
+    resetMic();
+    setBusy(false);
     toast(String(e));
+  } finally {
+    micStart = null;
   }
+}
+
+function resetMic() {
+  talking = false;
+  $("mic").classList.remove("rec");
+  $("mic").textContent = "🎤 按住说话";
 }
 
 async function talkStop() {
   if (!talking) return;
-  talking = false;
-  $("mic").classList.remove("rec");
-  $("mic").textContent = "🎤 按住说话";
-  await invoke("talk_stop").catch(() => {});
+  resetMic();
+  // A quick release can arrive before the microphone finishes opening.
+  try {
+    if (micStart) await micStart;
+    await invoke("talk_stop");
+  } catch (e) {
+    toast(String(e));
+  }
 }
 
 const MODE_NAMES = { "dry-run": "演练", guide: "指引", background: "后台", drive: "接管" };
@@ -194,7 +212,7 @@ const MODE_NAMES = { "dry-run": "演练", guide: "指引", background: "后台",
 function onAgent(ev) {
   switch (ev.kind) {
     case "started":
-      onAgent.voice = { ...(onAgent.voice || {}), [ev.id]: ev.voice };
+      onAgent.voiceId = ev.voice ? ev.id : null;
       setBusy(true);
       addItem("start", `${MODE_NAMES[ev.mode] || ev.mode} · ${ev.scope}${ev.voice ? " · 语音" : ""}`);
       break;
@@ -204,8 +222,8 @@ function onAgent(ev) {
       break;
     }
     case "task":
-      if (ev.title && onAgent.voice?.[ev.id] && !onAgent.titled?.[ev.id]) {
-        onAgent.titled = { ...(onAgent.titled || {}), [ev.id]: true };
+      if (ev.title && onAgent.voiceId === ev.id) {
+        onAgent.voiceId = null;
         addItem("user", "🎤 " + ev.title);
       }
       break;
@@ -233,7 +251,7 @@ function onAgent(ev) {
       break;
     case "finished":
       setBusy(false);
-      if (talking) talkStop();
+      resetMic();
       hideConfirm();
       addItem("end" + (ev.ok ? "" : " bad"), `— ${ev.reason} —`);
       if (!ev.ok && /^audio|speech|whisper|transcri/i.test(ev.reason)) {
@@ -496,11 +514,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
   const mic = $("mic");
   mic.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !e.isPrimary || busy) return;
     mic.setPointerCapture(e.pointerId);
     talkStart();
   });
-  mic.addEventListener("pointerup", talkStop);
-  mic.addEventListener("pointercancel", talkStop);
+  mic.addEventListener("lostpointercapture", talkStop);
   $("tabSettings").onclick = () => show($("viewSettings").classList.contains("hidden") ? "settings" : "task");
   $("backTask").onclick = () => show("task");
   $("saveSettings").onclick = saveSettings;

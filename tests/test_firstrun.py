@@ -214,6 +214,32 @@ def test_serve_parser_accepts_provider_flags():
     assert args.port == 9999 and args.provider == "fake:demo"
 
 
+def test_windows_exit_watch_allows_native_imports_while_app_is_alive():
+    import subprocess
+    import sys
+
+    if sys.platform != "win32":
+        pytest.skip("Windows pipe and DLL loader")
+    pytest.importorskip("numpy")
+    # The application leaves stdin open for the entire session. Closing it
+    # with communicate() before the import would mask the deadlock.
+    code = """
+import time
+from freefall.cli import exit_with_app
+exit_with_app()
+time.sleep(0.3)
+import numpy
+from PIL import Image
+Image.preinit()
+"""
+    with subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE) as child:
+        try:
+            assert child.wait(timeout=15) == 0
+        finally:
+            if child.poll() is None:
+                child.kill()
+
+
 def test_serve_treats_off_and_none_pointer_as_disabled(monkeypatch, capsys):
     async def fake_serve(*args, **kwargs):
         return None

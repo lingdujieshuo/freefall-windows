@@ -27,6 +27,7 @@ use crate::owner;
 pub enum UiEvent {
     /// A task started: what is shared and how to stop.
     Started { id: u64, mode: String, scope: String, voice: bool },
+    VoiceEnded { id: u64, mode: String },
     /// The brain's status label (Thinking, Working, Listening...).
     Label { id: u64, label: String, detail: Option<String> },
     /// What the user said, once transcribed (the task title).
@@ -129,7 +130,6 @@ impl Agent {
             .name("freefall-agent".into())
             .spawn(move || {
                 for job in jobs_rx {
-                    s.store(false, Ordering::SeqCst);
                     let id = job.id;
                     let result = run_task(job, &emit, &backends, &s, &confirm_rx);
                     let (ok, reason) = match result {
@@ -159,6 +159,9 @@ impl Agent {
         if self.busy.swap(true, Ordering::SeqCst) {
             return Err("上一个任务还在进行，先停止它".into());
         }
+        // Clear the last task's flag before publishing this job. Resetting
+        // it on the worker can erase a Stop pressed right after submission.
+        self.stop.store(false, Ordering::SeqCst);
         let id = {
             let mut n = self.next_id.lock().map_err(|_| "agent lock")?;
             *n += 1;
@@ -199,6 +202,9 @@ fn run_task(
     confirms: &Arc<Mutex<Receiver<(String, bool)>>>,
 ) -> Result<String, String> {
     let Job { id, request, opts } = job;
+    if stop.load(Ordering::SeqCst) {
+        return Ok("已停止".into());
+    }
     if opts.mode == Mode::Background && opts.private.is_none() {
         return Err("后台模式只能操作一个应用：先在“共享范围”里选一个应用".into());
     }
@@ -230,6 +236,8 @@ fn run_task(
         voice,
     });
 
+    let status = |label: &str| emit(UiEvent::Label { id, label: label.into(), detail: None });
+    status("Connecting");
     let t = WsTransport::connect(&opts.brain_url, Duration::from_secs(5))?;
     let mut c = Client::new(cfg, t, prepared.backends);
     let _keep = prepared.keep;
@@ -266,35 +274,54 @@ fn run_task(
     }
     c.start(Duration::from_secs(10))?;
     let mut seen = Seen::default();
+    status("Capturing");
     if !c.capture_once()? {
-        emit(UiEvent::Note {
-            id,
-            text: "第一帧没有发出（目标窗口被遮挡或最小化？）".into(),
-        });
+        seen.flush(&mut c, id, emit);
+        return Err("没有获取到首帧，请检查共享范围和目标窗口是否可见，再试一次。".into());
     }
     seen.flush(&mut c, id, emit);
+    if stop.load(Ordering::SeqCst) {
+        return Ok("已停止".into());
+    }
 
     let started = Instant::now();
     let budget = Duration::from_secs(opts.seconds);
     let mut last_frame = Instant::now();
+    if voice {
+        status("Recording");
+    }
     match request {
-        Request::Text(text) => c.send_text(&text)?,
+        Request::Text(text) => {
+            c.send_text(&text)?;
+            status("Submitted");
+        }
         Request::Voice(rx) => loop {
-            if stop.load(Ordering::SeqCst) {
+            c.poll_user()?;
+            if stop.load(Ordering::SeqCst) || c.stopped() {
                 c.release_input();
                 return Ok("已停止".into());
+            }
+            if started.elapsed() >= budget.min(Duration::from_secs(120)) {
+                return Err("录音超时，已取消。请按住说话，松开后发送。".into());
             }
             match rx.recv_timeout(Duration::from_millis(30)) {
                 Ok(pcm) => c.send_audio(&pcm)?,
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => {
+                    if stop.load(Ordering::SeqCst) {
+                        return Ok("已停止".into());
+                    }
+                    emit(UiEvent::VoiceEnded { id, mode: mode_name(opts.mode).into() });
+                    status("Transcribing");
                     c.end_audio()?;
                     break;
                 }
             }
             // Keep reading the brain (early transcripts, labels) and the screen.
             let event = c.pump(Duration::from_millis(1))?;
-            seen.event(event.as_ref(), id, emit);
+            if let Some(outcome) = seen.event(event.as_ref(), id, emit) {
+                return outcome;
+            }
             seen.flush(&mut c, id, emit);
             if last_frame.elapsed() >= Duration::from_secs(1) {
                 c.capture_once()?;
@@ -304,6 +331,7 @@ fn run_task(
     }
 
     // Answer the brain until the task ends.
+    let submitted = Instant::now();
     let mut quiet_since = Instant::now();
     let mut told_slow = false;
     let outcome = loop {
@@ -312,6 +340,9 @@ fn run_task(
         }
         if started.elapsed() >= budget {
             break Err(format!("超过 {} 秒，任务已结束", opts.seconds));
+        }
+        if !voice && !seen.task_active && submitted.elapsed() >= Duration::from_secs(15) {
+            break Err("大脑在 15 秒内没有接收任务。请点击右上角状态，查看日志并重启大脑。".into());
         }
         c.poll_user()?;
         if c.stopped() {
@@ -331,6 +362,12 @@ fn run_task(
         seen.flush(&mut c, id, emit);
         if c.stopped() {
             break Ok("你按了两次 Esc，已全部停止".to_string());
+        }
+        if let Some(Ok(_)) = &end
+            && opts.mode == Mode::Drive
+            && !seen.acted
+        {
+            break Ok("本次未执行鼠标、键盘或控件操作".into());
         }
         if let Some(end) = end {
             break end;
@@ -382,6 +419,7 @@ struct Seen {
     said: usize,
     log: usize,
     task_active: bool,
+    acted: bool,
     lines: std::collections::HashMap<String, String>,
 }
 
@@ -395,6 +433,9 @@ impl Seen {
                 }
                 None
             }
+            // The server queues Listening with session.created, before it
+            // can receive a frame or the request. It is not task progress.
+            BrainEvent::Label(l) if !self.task_active && l.label == "Listening" => None,
             BrainEvent::Label(l) => {
                 emit(UiEvent::Label {
                     id,
@@ -436,6 +477,9 @@ impl Seen {
                         .unwrap_or_default(),
                 (None, None) => String::new(),
             };
+            if r.ok && (detail.starts_with("hid-events") || detail.starts_with("uia") || detail.starts_with("ax-")) {
+                self.acted = true;
+            }
             emit(UiEvent::Command {
                 id,
                 cmd_id: r.cmd_id.clone(),
