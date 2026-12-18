@@ -53,8 +53,6 @@ let busy = false;
 let talking = false;
 let micStart = null;
 let pendingKeys = {};
-let confirmTimer = null;
-let confirmId = null;
 
 function toast(text, ms = 4000) {
   const t = $("toast");
@@ -243,16 +241,14 @@ function onAgent(ev) {
       addItem("note", ev.text);
       break;
     case "confirm":
-      showConfirm(ev);
+      addItem("note", ev.task ? "请在右下角选择本次任务的授权方式" : "请在右下角确认这一步");
       break;
     case "confirm_closed":
-      if (confirmId === ev.confirm_id) hideConfirm();
-      addItem("note", ev.approved ? "已允许" : "已拒绝");
+      if (!ev.approved) addItem("note", "未授权或已取消");
       break;
     case "finished":
       setBusy(false);
       resetMic();
-      hideConfirm();
       addItem("end" + (ev.ok ? "" : " bad"), `— ${ev.reason} —`);
       if (!ev.ok && /^audio|speech|whisper|transcri/i.test(ev.reason)) {
         addItem("note", "语音识别还没配置好：打开 设置 → 语音，下载一个“本机离线语音模型”（免费、不联网），或填一个 OpenAI / DeepSeek Key。");
@@ -272,33 +268,6 @@ function friendlyDetail(ev) {
   if (d.startsWith("pid-events")) return "已在目标应用里执行（后台）";
   if (d.startsWith("hid-events") || d.startsWith("sendinput")) return "已执行（鼠标/键盘）";
   return d;
-}
-
-function showConfirm(ev) {
-  confirmId = ev.confirm_id;
-  $("confirmSummary").textContent = ev.summary;
-  $("confirmModal").classList.remove("hidden");
-  const total = Math.max(1, ev.countdown_s) * 1000;
-  const start = Date.now();
-  clearInterval(confirmTimer);
-  confirmTimer = setInterval(() => {
-    const left = Math.max(0, 1 - (Date.now() - start) / total);
-    $("confirmBar").style.width = left * 100 + "%";
-    if (left <= 0) hideConfirm();
-  }, 100);
-  invoke("get_state").catch(() => {}); // keeps the window awake
-}
-
-function hideConfirm() {
-  clearInterval(confirmTimer);
-  confirmId = null;
-  $("confirmModal").classList.add("hidden");
-}
-
-function answer(approved) {
-  if (!confirmId) return;
-  invoke("answer_confirm", { confirmId, approved });
-  hideConfirm();
 }
 
 // ---- settings ------------------------------------------------------------
@@ -531,8 +500,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     e.preventDefault();
     invoke("open_url", { url: "https://locmodel.com" }).catch(() => toast("请在浏览器打开 locmodel.com"));
   };
-  $("confirmYes").onclick = () => answer(true);
-  $("confirmNo").onclick = () => answer(false);
   $("driveNo").onclick = () => $("driveModal").classList.add("hidden");
   $("driveYes").onclick = async () => {
     $("driveModal").classList.add("hidden");
@@ -551,10 +518,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     await invoke("restart_brain_cmd");
     $("logModal").classList.add("hidden");
   };
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !$("confirmModal").classList.contains("hidden")) answer(false);
-  });
-
   await listen("agent", (e) => onAgent(e.payload));
   await listen("brain", (e) => {
     if (state) state.brain = e.payload;

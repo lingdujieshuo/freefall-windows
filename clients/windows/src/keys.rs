@@ -27,6 +27,23 @@ pub const MOUSEEVENTF_VIRTUALDESK: u32 = 0x4000;
 pub const MOUSEEVENTF_ABSOLUTE: u32 = 0x8000;
 pub const WHEEL_DELTA: i64 = 120;
 
+/// The wire carries screenshot pixels, with +X right and +Y down. Use the
+/// same estimate as freefall.instant.NOTCH_PX. Windows counts whole wheel
+/// notches in units of WHEEL_DELTA, positive up (vertical) or right.
+/// Return [vertical, horizontal] for both SendInput and window messages.
+pub(crate) fn wheel_deltas(dx: i64, dy: i64) -> Result<[i16; 2], String> {
+    const PX_PER_NOTCH: u64 = 120;
+    fn delta(px: i64) -> Result<i16, String> {
+        // Round to the nearest notch. Make small requests visible even in
+        // apps that ignore fractional wheel events. unsigned_abs handles MIN.
+        let notches = (px.unsigned_abs() + PX_PER_NOTCH / 2) / PX_PER_NOTCH;
+        let units = i16::try_from(notches.max(1) * WHEEL_DELTA as u64)
+            .map_err(|_| "scroll distance exceeds the Windows wheel range")?;
+        Ok(px.signum() as i16 * units)
+    }
+    Ok([-delta(dy)?, delta(dx)?])
+}
+
 /// Left and right Shift, Ctrl, Alt and Windows keys: input must not start
 /// while the user holds one, or plain input would become a different
 /// shortcut. Side-specific codes, so a key the agent itself holds (left
@@ -539,21 +556,13 @@ pub fn records_with(
                 flags: buttons(*button).1,
             }),
             PlannedEvent::Scroll { dx, dy } => {
-                // Positive wheel deltas scroll up or right; the value is a signed 16-bit count.
-                // Checked: a huge or i64::MIN distance must be refused, not overflow.
-                let reach = dx
-                    .checked_abs()
-                    .zip(dy.checked_abs())
-                    .and_then(|(a, b)| a.max(b).checked_mul(WHEEL_DELTA));
-                if !matches!(reach, Some(r) if r <= 32767) {
-                    return Err("scroll distance exceeds the Windows wheel range".into());
-                }
-                for (flags, lines) in [(MOUSEEVENTF_WHEEL, *dy), (MOUSEEVENTF_HWHEEL, -*dx)] {
-                    if lines != 0 {
+                let [vertical, horizontal] = wheel_deltas(*dx, *dy)?;
+                for (flags, delta) in [(MOUSEEVENTF_WHEEL, vertical), (MOUSEEVENTF_HWHEEL, horizontal)] {
+                    if delta != 0 {
                         out.push(Record::Mouse {
                             dx: 0,
                             dy: 0,
-                            data: (lines * WHEEL_DELTA) as i32,
+                            data: i32::from(delta),
                             flags,
                         });
                     }
@@ -668,7 +677,7 @@ mod tests {
         );
         let r = records(&ev(PlannedEvent::Unicode { text: "é😀".into() }), screen).unwrap();
         assert_eq!(r.len(), 6, "one BMP unit plus a surrogate pair, down and up each");
-        let r = records(&ev(PlannedEvent::Scroll { dx: 1, dy: -2 }), screen).unwrap();
+        let r = records(&ev(PlannedEvent::Scroll { dx: -120, dy: 240 }), screen).unwrap();
         assert_eq!(
             r,
             vec![
@@ -686,7 +695,7 @@ mod tests {
                 },
             ]
         );
-        assert!(records(&ev(PlannedEvent::Scroll { dx: 0, dy: 300 }), screen).is_err());
+        assert!(records(&ev(PlannedEvent::Scroll { dx: 0, dy: 300 }), screen).is_ok());
         for (dx, dy) in [(i64::MAX, 0), (0, i64::MIN), (i64::MIN, i64::MIN), (i64::MAX / 100, 1)] {
             assert!(
                 records(&ev(PlannedEvent::Scroll { dx, dy }), screen).is_err(),
@@ -694,12 +703,25 @@ mod tests {
             );
         }
         assert_eq!(
-            records(&ev(PlannedEvent::Scroll { dx: 0, dy: 273 }), screen)
+            records(&ev(PlannedEvent::Scroll { dx: 0, dy: 273 * 120 }), screen)
                 .unwrap()
                 .len(),
             1
         );
         assert!(records(&ev(PlannedEvent::KeyDown { key: ";".into() }), screen).is_err());
+    }
+
+    #[test]
+    fn wheel_pixels_round_to_notches_and_preserve_direction() {
+        assert_eq!(wheel_deltas(0, 0).unwrap(), [0, 0]);
+        assert_eq!(wheel_deltas(1, -1).unwrap(), [120, 120]);
+        assert_eq!(wheel_deltas(-40, 40).unwrap(), [-120, -120]);
+        assert_eq!(wheel_deltas(179, 180).unwrap(), [-240, 120]);
+        assert_eq!(wheel_deltas(-500, -500).unwrap(), [480, -480]);
+        assert_eq!(wheel_deltas(360, 680).unwrap(), [-720, 360]);
+        assert_eq!(wheel_deltas(0, -1360).unwrap(), [1320, 0]);
+        assert!(wheel_deltas(274 * 120, 0).is_err());
+        assert!(wheel_deltas(0, -274 * 120).is_err());
     }
 
     #[test]

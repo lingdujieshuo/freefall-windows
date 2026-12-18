@@ -28,6 +28,8 @@ pub struct ClientConfig {
     pub scope: CaptureScope,
     pub drive_consent: bool,
     pub confirm: ConfirmPolicy,
+    /// Brain-side confirmation preference for this session only.
+    pub confirmations: Option<bool>,
     /// `platform` in session.create (macos, windows, linux): the brain plans
     /// ctrl shortcuts on Windows and Linux. From the client name by default.
     pub platform: Option<String>,
@@ -62,6 +64,7 @@ impl ClientConfig {
             scope: CaptureScope::FullScreen { display: 1 },
             drive_consent: false,
             confirm: ConfirmPolicy::Deny,
+            confirmations: None,
             platform: platform_of(client_name).map(str::to_string),
             owner: None,
         }
@@ -263,6 +266,7 @@ impl<T: Transport> Client<T> {
             target_app,
             capabilities,
             drive_consent: (self.cfg.mode == Mode::Drive).then_some(self.cfg.drive_consent),
+            confirmations: self.cfg.confirmations,
             platform: self.cfg.platform.clone(),
             owner_nonce: self.cfg.owner.as_ref().map(|o| o.0.clone()),
             owner_proof: self.cfg.owner.as_ref().map(|o| o.1.clone()),

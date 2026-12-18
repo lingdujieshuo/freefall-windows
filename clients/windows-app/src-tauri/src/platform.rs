@@ -85,9 +85,45 @@ mod imp {
             backends,
             binding,
             display,
+            open_notepad: Some(open_notepad),
             monitor: Some(Box::new(move || m.drain())),
             keep: Some(Box::new(monitor)),
         })
+    }
+
+    fn open_notepad(stop: &std::sync::atomic::AtomicBool) -> Result<(), String> {
+        use std::sync::atomic::Ordering;
+        use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
+        use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+
+        let mut buf = [0u16; 512];
+        // SAFETY: the API receives the size of the writable buffer.
+        let n = unsafe { GetSystemDirectoryW(Some(&mut buf)) } as usize;
+        if n == 0 || n >= buf.len() {
+            return Err("无法定位 Windows 系统目录".into());
+        }
+        let exe = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..n])).join("notepad.exe");
+        if stop.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        // No shell or user-supplied arguments. The Windows 11 stub may hand
+        // off to a different process, so check the foreground executable.
+        std::process::Command::new(exe).spawn().map_err(|e| format!("启动系统记事本失败：{e}"))?;
+        for _ in 0..60 {
+            if stop.load(Ordering::SeqCst) {
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let mut pid = 0;
+            // SAFETY: foreground query with a writable process ID.
+            unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+            if pid != 0 && win::probe::image_path(pid).is_some_and(|path| {
+                path.rsplit('\\').next().is_some_and(|s| s.eq_ignore_ascii_case("notepad.exe"))
+            }) {
+                return Ok(());
+            }
+        }
+        Err("未能确认 Windows 记事本在前台，已停止，避免在其他窗口输入。".into())
     }
 
     /// Show a window without taking the focus from the app the agent works in.
@@ -181,6 +217,7 @@ mod imp {
             backends: fakes::backends(binding).0,
             binding,
             display: 1,
+            open_notepad: None,
             monitor: None,
             keep: None,
         })

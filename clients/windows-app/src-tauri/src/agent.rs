@@ -17,7 +17,15 @@ use freefall_client_core::privacy::{CaptureScope, TargetBinding};
 use freefall_client_core::protocol::{BrainEvent, Mode};
 use freefall_client_core::session::{Client, ClientConfig, Overlay, UserMonitor};
 use freefall_client_core::transport::{Transport, WsTransport};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Approval {
+    Allow,
+    Stepwise,
+    Deny,
+}
 
 use crate::owner;
 
@@ -36,9 +44,9 @@ pub enum UiEvent {
     Say { id: u64, text: String },
     /// One command and how it went.
     Command { id: u64, cmd_id: String, line: String, ok: bool, detail: String },
-    /// The brain asks before a risky step. Answer with `confirm`.
-    Confirm { id: u64, confirm_id: String, summary: String, countdown_s: f64 },
-    ConfirmClosed { id: u64, confirm_id: String, approved: bool },
+    /// A new, single-use choice for a task or one protected step.
+    Confirm { id: u64, confirm_id: String, task: bool, summary: String, countdown_s: f64 },
+    ConfirmClosed { id: u64, approved: bool },
     /// For the overlay, in global physical pixels.
     Overlay { id: u64, shape: OverlayShape },
     /// A note for the log (capture refusals, brain errors).
@@ -101,7 +109,7 @@ pub struct Agent {
     jobs: Sender<Job>,
     stop: Arc<AtomicBool>,
     busy: Arc<AtomicBool>,
-    confirms: Sender<(String, bool)>,
+    confirms: Sender<(String, Approval)>,
     next_id: Mutex<u64>,
 }
 
@@ -114,6 +122,7 @@ pub struct Prepared {
     pub binding: Option<TargetBinding>,
     pub display: u32,
     pub monitor: Option<UserMonitor>,
+    pub open_notepad: Option<fn(&AtomicBool) -> Result<(), String>>,
     /// Keeps OS resources (hooks) alive for the task.
     pub keep: Option<Box<dyn std::any::Any>>,
 }
@@ -121,7 +130,7 @@ pub struct Prepared {
 impl Agent {
     pub fn spawn(emit: Emit, backends: BackendFactory) -> Agent {
         let (jobs_tx, jobs_rx) = channel::<Job>();
-        let (confirm_tx, confirm_rx) = channel::<(String, bool)>();
+        let (confirm_tx, confirm_rx) = channel::<(String, Approval)>();
         let confirm_rx = Arc::new(Mutex::new(confirm_rx));
         let stop = Arc::new(AtomicBool::new(false));
         let busy = Arc::new(AtomicBool::new(false));
@@ -180,7 +189,7 @@ impl Agent {
         self.stop.store(true, Ordering::SeqCst);
     }
 
-    pub fn answer(&self, confirm_id: String, approved: bool) {
+    pub fn answer(&self, confirm_id: String, approved: Approval) {
         let _ = self.confirms.send((confirm_id, approved));
     }
 }
@@ -194,12 +203,31 @@ fn mode_name(m: Mode) -> &'static str {
     }
 }
 
+/// Match only a direct launch request, never model output or a filename.
+fn notepad_request(text: &str) -> Option<&str> {
+    fn strip<'a>(t: &'a str, prefixes: &[&str]) -> Option<&'a str> {
+        prefixes.iter().find_map(|p| {
+            t.get(..p.len()).filter(|s| s.eq_ignore_ascii_case(p)).map(|_| t[p.len()..].trim_start())
+        })
+    }
+    let t = text.trim();
+    let t = strip(t, &["请帮我", "麻烦帮我", "帮我", "请", "麻烦", "先"]).unwrap_or(t);
+    let t = strip(t, &["打开", "启动", "open "])?;
+    let t = strip(t, &["windows"]).unwrap_or(t);
+    let t = strip(t, &["系统自带的", "系统自带", "自带的", "系统", "自带"]).unwrap_or(t);
+    let rest = strip(t, &["记事本", "notepad.exe", "notepad"])?;
+    if rest.trim_matches(['。', '.', '！', '!']).is_empty() {
+        return Some("");
+    }
+    strip(rest, &["，", ",", "。", "并且", "并", "然后", "and "])
+}
+
 fn run_task(
     job: Job,
     emit: &Emit,
     factory: &BackendFactory,
     stop: &Arc<AtomicBool>,
-    confirms: &Arc<Mutex<Receiver<(String, bool)>>>,
+    confirms: &Arc<Mutex<Receiver<(String, Approval)>>>,
 ) -> Result<String, String> {
     let Job { id, request, opts } = job;
     if stop.load(Ordering::SeqCst) {
@@ -211,7 +239,7 @@ fn run_task(
     if opts.mode == Mode::Drive && !opts.drive_consent {
         return Err("接管模式需要先在设置里阅读并同意说明".into());
     }
-    let prepared = factory(&opts)?;
+    let mut prepared = factory(&opts)?;
     let mut cfg = ClientConfig::new(crate::CLIENT_NAME);
     cfg.mode = opts.mode;
     cfg.drive_consent = opts.drive_consent && opts.mode == Mode::Drive;
@@ -232,11 +260,71 @@ fn run_task(
     emit(UiEvent::Started {
         id,
         mode: mode_name(opts.mode).into(),
-        scope: scope_text,
+        scope: scope_text.clone(),
         voice,
     });
 
     let status = |label: &str| emit(UiEvent::Label { id, label: label.into(), detail: None });
+    // Keep the utterance local until the user releases the talk button and
+    // approves. No connection, frames or commands while the prompt is open.
+    let mut arbiter = freefall_client_core::safety::InputArbiter::new();
+    let mut cancelled = || {
+        stop.load(Ordering::SeqCst) || prepared.monitor.as_mut().is_some_and(|read| {
+            read().into_iter().any(|event| {
+                arbiter.observe(event, false) == freefall_client_core::safety::Decision::KillAll
+            })
+        })
+    };
+    let budget = Duration::from_secs(opts.seconds);
+    let mut audio = Vec::new();
+    let mut text = match request {
+        Request::Text(text) => Some(text),
+        Request::Voice(rx) => {
+            status("Recording");
+            let recording = Instant::now();
+            loop {
+                if cancelled() {
+                    return Ok("已停止".into());
+                }
+                if recording.elapsed() >= budget.min(Duration::from_secs(120)) || audio.len() > 120 * 48_000 {
+                    return Err("录音超时，已取消。请按住说话，松开后发送。".into());
+                }
+                match rx.recv_timeout(Duration::from_millis(30)) {
+                    Ok(pcm) => audio.extend_from_slice(&pcm),
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => break,
+                }
+            }
+            emit(UiEvent::VoiceEnded { id, mode: mode_name(opts.mode).into() });
+            None
+        }
+    };
+    if cancelled() {
+        return Ok("已停止".into());
+    }
+    let inbox = ConfirmInbox(confirms.clone());
+    if matches!(opts.mode, Mode::Drive | Mode::Background) {
+        let mode = if opts.mode == Mode::Drive { "接管" } else { "后台" };
+        let instruction = text.as_deref().unwrap_or("刚刚录制的语音指令");
+        let summary = format!("{mode} · {scope_text}\n{instruction}");
+        let choice = inbox.ask(emit, id, true, summary, 60.0, &mut cancelled);
+        if cancelled() {
+            return Ok("已停止".into());
+        }
+        let stepwise = match choice {
+            Approval::Allow if cfg.owner.is_some() => false,
+            Approval::Allow | Approval::Stepwise => true,
+            Approval::Deny => return Ok("本次任务未授权或已超时，未执行操作".into()),
+        };
+        // The authenticated brain still enforces hard denials and mandatory
+        // close/quit checks. Never fabricate affirmative replies to those.
+        cfg.confirmations = Some(stepwise);
+        emit(UiEvent::Note {
+            id,
+            text: if stepwise { "本次任务逐步确认" } else { "已授权本次任务，结束后自动失效" }.into(),
+        });
+    }
+
     status("Connecting");
     let t = WsTransport::connect(&opts.brain_url, Duration::from_secs(5))?;
     let mut c = Client::new(cfg, t, prepared.backends);
@@ -247,25 +335,9 @@ fn run_task(
     {
         let emit = emit.clone();
         let stop = stop.clone();
-        // Drain answers to earlier confirmations: only this request's counts.
-        if let Ok(rx) = confirms.lock() {
-            while rx.try_recv().is_ok() {}
-        }
-        let confirms = ConfirmInbox(confirms.clone());
         c.set_confirmer(Box::new(move |r| {
-            emit(UiEvent::Confirm {
-                id,
-                confirm_id: r.confirm_id.clone(),
-                summary: r.summary.clone(),
-                countdown_s: r.countdown_s,
-            });
-            let approved = confirms.wait(&r.confirm_id, Duration::from_secs_f64(r.countdown_s.clamp(1.0, 120.0)), &stop);
-            emit(UiEvent::ConfirmClosed {
-                id,
-                confirm_id: r.confirm_id.clone(),
-                approved,
-            });
-            approved
+            inbox.ask(&emit, id, false, r.summary.clone(), r.countdown_s, || stop.load(Ordering::SeqCst))
+                == Approval::Allow
         }));
     }
     {
@@ -273,7 +345,27 @@ fn run_task(
         c.set_observer(Box::new(move |o| emit(UiEvent::Overlay { id, shape: o.into() })));
     }
     c.start(Duration::from_secs(10))?;
+    c.poll_user()?;
+    if stop.load(Ordering::SeqCst) || c.stopped() {
+        return Ok("已停止".into());
+    }
     let mut seen = Seen::default();
+    if opts.mode == Mode::Drive && opts.private.is_none()
+        && let (Some(open), Some(instruction)) = (prepared.open_notepad, text.as_deref())
+        && let Some(rest) = notepad_request(instruction)
+    {
+        open(stop)?;
+        c.poll_user()?;
+        if stop.load(Ordering::SeqCst) || c.stopped() {
+            return Ok("已停止".into());
+        }
+        emit(UiEvent::Note { id, text: "已打开并核对 Windows 记事本（notepad.exe）".into() });
+        if rest.is_empty() {
+            return Ok("已打开 Windows 记事本".into());
+        }
+        seen.acted = true;
+        text = Some(format!("Windows 系统记事本（notepad.exe）已在前台。不要重新搜索或启动应用。接下来：{rest}"));
+    }
     status("Capturing");
     if !c.capture_once()? {
         seen.flush(&mut c, id, emit);
@@ -285,49 +377,19 @@ fn run_task(
     }
 
     let started = Instant::now();
-    let budget = Duration::from_secs(opts.seconds);
     let mut last_frame = Instant::now();
-    if voice {
-        status("Recording");
-    }
-    match request {
-        Request::Text(text) => {
-            c.send_text(&text)?;
-            status("Submitted");
-        }
-        Request::Voice(rx) => loop {
-            c.poll_user()?;
-            if stop.load(Ordering::SeqCst) || c.stopped() {
-                c.release_input();
+    if let Some(text) = text {
+        c.send_text(&text)?;
+        status("Submitted");
+    } else {
+        for pcm in audio.chunks(4800) {
+            if stop.load(Ordering::SeqCst) {
                 return Ok("已停止".into());
             }
-            if started.elapsed() >= budget.min(Duration::from_secs(120)) {
-                return Err("录音超时，已取消。请按住说话，松开后发送。".into());
-            }
-            match rx.recv_timeout(Duration::from_millis(30)) {
-                Ok(pcm) => c.send_audio(&pcm)?,
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => {
-                    if stop.load(Ordering::SeqCst) {
-                        return Ok("已停止".into());
-                    }
-                    emit(UiEvent::VoiceEnded { id, mode: mode_name(opts.mode).into() });
-                    status("Transcribing");
-                    c.end_audio()?;
-                    break;
-                }
-            }
-            // Keep reading the brain (early transcripts, labels) and the screen.
-            let event = c.pump(Duration::from_millis(1))?;
-            if let Some(outcome) = seen.event(event.as_ref(), id, emit) {
-                return outcome;
-            }
-            seen.flush(&mut c, id, emit);
-            if last_frame.elapsed() >= Duration::from_secs(1) {
-                c.capture_once()?;
-                last_frame = Instant::now();
-            }
-        },
+            c.send_audio(pcm)?;
+        }
+        status("Transcribing");
+        c.end_audio()?;
     }
 
     // Answer the brain until the task ends.
@@ -392,23 +454,37 @@ fn run_task(
 }
 
 /// Answers from the UI, read on the worker thread while the session asks.
-struct ConfirmInbox(Arc<Mutex<Receiver<(String, bool)>>>);
+struct ConfirmInbox(Arc<Mutex<Receiver<(String, Approval)>>>);
 
 impl ConfirmInbox {
-    fn wait(&self, confirm_id: &str, timeout: Duration, stop: &AtomicBool) -> bool {
-        let Ok(rx) = self.0.lock() else { return false };
-        let deadline = Instant::now() + timeout;
-        while Instant::now() < deadline {
-            if stop.load(Ordering::SeqCst) {
-                return false;
-            }
-            match rx.recv_timeout(Duration::from_millis(100)) {
-                Ok((cid, approved)) if cid == confirm_id => return approved,
+    fn ask(
+        &self, emit: &Emit, id: u64, task: bool, summary: String, countdown_s: f64,
+        mut cancelled: impl FnMut() -> bool,
+    ) -> Approval {
+        if cancelled() || !countdown_s.is_finite() || countdown_s <= 0.0 {
+            return Approval::Deny;
+        }
+        let Ok(rx) = self.0.lock() else { return Approval::Deny };
+        while rx.try_recv().is_ok() {}
+        let confirm_id = owner::new_token();
+        let deadline = Instant::now() + Duration::from_secs_f64(countdown_s.min(120.0));
+        emit(UiEvent::Confirm { id, confirm_id: confirm_id.clone(), task, summary, countdown_s });
+        let mut answer = Approval::Deny;
+        while !cancelled() && Instant::now() < deadline {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            match rx.recv_timeout(remaining.min(Duration::from_millis(80))) {
+                Ok((cid, choice)) if cid == confirm_id => {
+                    if Instant::now() < deadline && !cancelled() && (task || choice != Approval::Stepwise) {
+                        answer = choice;
+                    }
+                    break;
+                }
                 Ok(_) | Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return false,
+                Err(RecvTimeoutError::Disconnected) => break,
             }
         }
-        false // a timeout is a denial
+        emit(UiEvent::ConfirmClosed { id, approved: answer != Approval::Deny });
+        answer
     }
 }
 
@@ -497,5 +573,34 @@ impl Seen {
             emit(UiEvent::Note { id, text: l.clone() });
         }
         self.log = c.log.len();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confirmation_rejects_stale_replies_and_timeout() {
+        let (tx, rx) = channel();
+        let inbox = ConfirmInbox(Arc::new(Mutex::new(rx)));
+        let emit: Emit = Arc::new(move |e| {
+            if matches!(e, UiEvent::Confirm { .. }) {
+                tx.send(("old".into(), Approval::Allow)).unwrap();
+            }
+        });
+        assert_eq!(inbox.ask(&emit, 1, true, "test".into(), 0.02, || false), Approval::Deny);
+        assert_eq!(inbox.ask(&emit, 2, true, "test".into(), 60.0, || true), Approval::Deny);
+    }
+
+    #[test]
+    fn exact_notepad_intent() {
+        for t in ["打开记事本", "请帮我打开 Windows 自带的记事本。", "启动Notepad.exe", "Open Notepad"] {
+            assert_eq!(notepad_request(t), Some(""), "{t}");
+        }
+        assert_eq!(notepad_request("打开记事本，输入 Hello"), Some("输入 Hello"));
+        for t in ["打开Notepad++", "打开 Notepad ++", "不要打开记事本", "打开记事本文件", "打开记事本++", "打开notepad.exe.bat", "输入打开记事本"] {
+            assert_eq!(notepad_request(t), None, "{t}");
+        }
     }
 }

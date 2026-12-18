@@ -69,7 +69,7 @@ listen("overlay-status", (e) => {
   const ev = e.payload;
   if (ev.kind === "label") setStatus(LABELS[ev.label] || ev.label, ev.detail || "");
   else if (ev.kind === "say") setStatus("Freefall", ev.text);
-  else if (ev.kind === "confirm") setStatus("需要确认（在面板里回答）", ev.summary);
+  else if (ev.kind === "confirm") setStatus("请查看右下角", ev.task ? "等待本次任务授权" : "等待操作确认");
   else if (ev.kind === "finished") {
     setStatus(ev.ok && ev.reason === "完成" ? "完成" : "已结束", ev.reason);
     setTimeout(() => companion.classList.add("hidden"), 1500);

@@ -153,20 +153,6 @@
     </section>
   </main>
 
-  <!-- 确认 -->
-  <div id="confirmModal" class="modal hidden">
-    <div class="sheet">
-      <h3>这一步需要你确认</h3>
-      <p id="confirmSummary" class="summary"></p>
-      <div class="countdown"><div id="confirmBar"></div></div>
-      <p class="hint">倒计时结束视为拒绝。</p>
-      <div class="actions">
-        <button id="confirmNo" class="ghost">拒绝</button>
-        <button id="confirmYes" class="primary">允许</button>
-      </div>
-    </div>
-  </div>
-
   <!-- 接管模式说明 -->
   <div id="driveModal" class="modal hidden">
     <div class="sheet">
@@ -174,7 +160,7 @@
       <ul class="plain">
         <li>Freefall 会<b>真实移动鼠标、点击和打字</b>，操作你屏幕上的任何东西。</li>
         <li>你一动鼠标或键盘，它立即<b>暂停</b>；<b>连按两次 Esc</b> 停止一切。</li>
-        <li>发送、删除、付款等有风险的步骤会先弹窗问你，倒计时结束视为拒绝。</li>
+        <li>每个任务开始时选择授权方式。允许本次任务后，发送、删除、付款等操作可能直接执行。处理敏感任务请选“逐步确认”。</li>
         <li>它看到的画面会发给你选的模型服务商。只想让它操作一个应用时，在“共享范围”里选那个应用。</li>
         <li>以管理员身份运行的窗口在前台时，Windows 不会把 Esc 交给 Freefall：先点一下普通窗口。</li>
       </ul>

@@ -471,11 +471,8 @@ fn stop_task(st: tauri::State<'_, AppState>) {
 }
 
 #[tauri::command]
-fn answer_confirm(app: AppHandle, st: tauri::State<'_, AppState>, confirm_id: String, approved: bool) {
-    st.agent.answer(confirm_id, approved);
-    if let Some(c) = app.get_webview_window("confirm") {
-        hide_quietly(&c);
-    }
+fn answer_confirm(st: tauri::State<'_, AppState>, confirm_id: String, choice: agent::Approval) {
+    st.agent.answer(confirm_id, choice);
 }
 
 #[tauri::command]
@@ -548,7 +545,7 @@ fn create_confirm(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .focused(false)
         .focusable(false)
         .resizable(false)
-        .inner_size(400.0, 210.0)
+        .inner_size(450.0, 304.0)
         .visible(false)
         .build()?;
     Ok(w)
@@ -560,8 +557,8 @@ fn place_confirm(w: &WebviewWindow) {
         let scale = m.scale_factor();
         let (mw, mh) = (m.size().width as f64, m.size().height as f64);
         let (x, y) = (
-            m.position().x as f64 + mw - (400.0 + 24.0) * scale,
-            m.position().y as f64 + mh - (210.0 + 72.0) * scale,
+            m.position().x as f64 + mw - (450.0 + 24.0) * scale,
+            m.position().y as f64 + mh - (304.0 + 72.0) * scale,
         );
         let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
     }

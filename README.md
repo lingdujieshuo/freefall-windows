@@ -18,7 +18,7 @@
 - **按住说话**：默认 `Ctrl+Alt+Space`，松开即发送；中文识别（`zh`）。
 - **四种模式**：演练（只标出要点哪里，默认）/ 指引（讲解并指给你看）/ 后台（只在选定的一个应用里用 UI 自动化操作，不动你的鼠标键盘）/ 接管（真实控制鼠标键盘，需先在设置里同意）。
 - **屏幕浮层**：一个小水滴飞到它要点的位置，并画出圈、箭头和高亮；浮层和面板都不会出现在发给模型的截图里。
-- **风险确认**：发送、删除、付款等步骤先弹窗问你，倒计时结束视为拒绝。
+- **本次任务授权**：接管和后台模式开始时可选择“允许本次任务”或“逐步确认”。60 秒未选择自动取消。
 - **随时停止**：连按两次 `Esc` 停止一切；你一动鼠标或键盘，接管模式立即暂停。
 - **LocModel 本机模型（默认）**：配合 [LocModel](https://locmodel.com) 在自己电脑上跑模型，截图和对话都不出电脑、不花钱；设置里一键“检测 LocModel”自动填好地址和模型。
 - **任意模型**：OpenRouter、OpenAI、Anthropic、Gemini、DeepSeek，或本机的 Ollama / LM Studio，以及任意 OpenAI 兼容接口（硅基流动、阿里百炼、vLLM 等）。
@@ -39,16 +39,16 @@
 
 ## 安装
 
-### Windows x64 下载 · [v0.2.4 发布说明](https://github.com/lingdujieshuo/freefall-windows/releases/tag/v0.2.4)
+### Windows x64 下载 · [v0.2.5 发布说明](https://github.com/lingdujieshuo/freefall-windows/releases/tag/v0.2.5)
 
 | 版本 | 使用方法 |
 |---|---|
-| [安装版 EXE](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.4/Freefall_0.2.4_x64-setup.exe) | 按当前用户安装，无需管理员权限。 |
-| [免安装版 ZIP](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.4/Freefall_0.2.4_x64-portable.zip) | 完整解压到较短的路径，例如 `D:\Freefall`，双击 `freefall-desktop.exe`。保留同目录的 `brain` 文件夹。 |
+| [安装版 EXE](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.5/Freefall_0.2.5_x64-setup.exe) | 按当前用户安装，无需管理员权限。 |
+| [免安装版 ZIP](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.5/Freefall_0.2.5_x64-portable.zip) | 完整解压到较短的路径，例如 `D:\Freefall`，双击 `freefall-desktop.exe`。保留同目录的 `brain` 文件夹。 |
 
 两个版本均内置 Python 运行环境，视觉模型和离线语音模型需要另行准备。免安装版沿用当前 Windows 用户的设置、缓存和凭据。切换版本前，请先从系统托盘退出正在运行的 Freefall。
 
-程序尚未签名。可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.4/SHA256SUMS.txt) 验证文件。
+程序尚未签名。可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.5/SHA256SUMS.txt) 验证文件。
 
 需要 Windows 10 2004 或更高版本（Windows 11 推荐），WebView2 运行时（Windows 10/11 已自带）。
 
@@ -66,6 +66,19 @@
 5. 回到主面板，选模式，输入任务或按住 `Ctrl+Alt+Space` 说话。
 
 关闭面板只是隐藏到托盘；`Ctrl+Alt+F` 或单击托盘图标重新打开。
+
+### 0.2.5 任务授权、记事本和滚动
+
+接管和后台模式在任务开始时只显示一个授权窗口。核对任务与共享范围后再选择。按住说话时先在本机暂存录音，松开按键后再询问授权。
+
+- **允许本次任务**会跳过常规步骤的逐次确认，包括可能发送、删除或付款的动作。只对可信任务使用。关闭窗口、标签页和退出程序的快捷键仍需确认，禁止操作仍会被拦截。
+- **逐步确认**保留风险步骤的单独提示。涉及敏感数据、账号和交易时建议选择此项。
+- **取消**或等待 60 秒会放弃任务。运行期间可双按 Esc 停止。任务结束、停止或失败后，授权随会话失效。演练和引导不需要任务授权。
+
+选择“接管”和整个主屏幕后，可用以下指令验证。
+
+1. 输入“打开记事本”。客户端直接启动 Windows 系统目录中的 notepad.exe，核对前台进程，避免误选 Notepad++。输入“打开记事本，输入 Freefall 测试”会将后半句交给模型。语音和其他自由表述由模型理解。
+2. 将较长网页置于前台，输入“在网页正文向下滚动约 500 像素一次，然后结束”。Windows 客户端会将像素换算为滚轮刻度，实际距离随系统设置和应用变化。
 
 ### 0.2.4 接管模式排查
 

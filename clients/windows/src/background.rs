@@ -92,13 +92,11 @@ pub fn messages(events: &[PlannedEvent]) -> Result<Vec<Msg>, String> {
             }
             PlannedEvent::Scroll { dx, dy } => {
                 let (x, y) = at.ok_or("bad_command: no point for the scroll")?;
-                // Same signs as drive mode's SendInput records (keys::records).
-                for (msg, lines) in [(WM_MOUSEWHEEL, *dy), (WM_MOUSEHWHEEL, -*dx)] {
-                    if lines == 0 {
+                let [vertical, horizontal] = keys::wheel_deltas(*dx, *dy)?;
+                for (msg, delta) in [(WM_MOUSEWHEEL, vertical), (WM_MOUSEHWHEEL, horizontal)] {
+                    if delta == 0 {
                         continue;
                     }
-                    let delta = lines * keys::WHEEL_DELTA;
-                    let delta = i16::try_from(delta).map_err(|_| "scroll distance exceeds the Windows wheel range")?;
                     out.push(Msg::Wheel { msg, x, y, delta });
                 }
             }
@@ -227,10 +225,41 @@ mod tests {
     }
 
     #[test]
+    fn scroll_500_pixels_down_from_wire_to_windows() {
+        use freefall_client_core::{lines, plan};
+        let line = lines::parse("scroll 960 540 0 500").unwrap();
+        let map = plan::Mapping {
+            frame: [1920, 1080],
+            region: [0.0, 0.0, 3840.0, 2160.0],
+        };
+        let events = plan::plan(&line, &map).unwrap();
+        let drive = keys::records(&events, [0, 0, 3840, 2160]).unwrap();
+        assert_eq!(drive.len(), 2);
+        assert_eq!(
+            drive[1],
+            keys::Record::Mouse {
+                dx: 0,
+                dy: 0,
+                data: -480,
+                flags: keys::MOUSEEVENTF_WHEEL
+            }
+        );
+        assert_eq!(
+            messages(&events).unwrap(),
+            vec![Msg::Wheel {
+                msg: WM_MOUSEWHEEL,
+                x: 1921.0,
+                y: 1081.0,
+                delta: -480
+            }]
+        );
+    }
+
+    #[test]
     fn wheel_deltas_match_drive_mode() {
         let ev = [
             PlannedEvent::MouseMove { x: 1.0, y: 2.0 },
-            PlannedEvent::Scroll { dx: 1, dy: -2 },
+            PlannedEvent::Scroll { dx: -120, dy: 240 },
         ];
         assert_eq!(
             messages(&ev).unwrap(),
@@ -268,6 +297,19 @@ mod tests {
                 data: -120,
                 flags: keys::MOUSEEVENTF_HWHEEL
             }
+        );
+    }
+
+    #[test]
+    fn background_scroll_ignores_zero_and_rejects_extremes_without_overflow() {
+        let at = PlannedEvent::MouseMove { x: 1.0, y: 2.0 };
+        for (dx, dy) in [(i64::MIN, 1), (1, i64::MAX)] {
+            assert!(messages(&[at.clone(), PlannedEvent::Scroll { dx, dy }]).is_err());
+        }
+        assert!(
+            messages(&[at, PlannedEvent::Scroll { dx: 0, dy: 0 }])
+                .unwrap()
+                .is_empty()
         );
     }
 

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use freefall_client_core::protocol::Mode;
-use freefall_desktop::agent::{Agent, Request, TaskOptions, UiEvent};
+use freefall_desktop::agent::{Agent, Approval, Request, TaskOptions, UiEvent};
 use freefall_desktop::brain;
 use freefall_desktop::secrets::Secrets;
 use freefall_desktop::settings::Settings;
@@ -20,6 +20,7 @@ fn fixture(_: &TaskOptions) -> Result<freefall_desktop::agent::Prepared, String>
         backends: freefall_client_core::fakes::backends(None).0,
         binding: None,
         display: 1,
+        open_notepad: None,
         monitor: None,
         keep: None,
     })
@@ -29,10 +30,22 @@ fn python() -> Option<String> {
     std::env::var("FREEFALL_PYTHON").ok().filter(|p| !p.is_empty())
 }
 
-fn wait_finished(events: &Arc<Mutex<Vec<UiEvent>>>, id: u64) -> Vec<UiEvent> {
+fn wait_finished(agent: &Agent, events: &Arc<Mutex<Vec<UiEvent>>>, id: u64) -> Vec<UiEvent> {
+    finish_with(agent, events, id, Approval::Allow)
+}
+
+fn finish_with(agent: &Agent, events: &Arc<Mutex<Vec<UiEvent>>>, id: u64, choice: Approval) -> Vec<UiEvent> {
     let deadline = Instant::now() + Duration::from_secs(60);
+    let mut answered = std::collections::HashSet::new();
     while Instant::now() < deadline {
         let evs = events.lock().unwrap().clone();
+        for event in &evs {
+            if let UiEvent::Confirm { id: i, confirm_id, task, .. } = event
+                && *i == id && answered.insert(confirm_id.clone())
+            {
+                agent.answer(confirm_id.clone(), if *task { choice } else { Approval::Deny });
+            }
+        }
         if evs
             .iter()
             .any(|e| matches!(e, UiEvent::Finished { id: i, .. } if *i == id))
@@ -89,7 +102,7 @@ fn tasks_run_against_the_real_brain() {
         agent.submit(Request::Text("again".into()), opts(Mode::DryRun)).is_err(),
         "one task at a time"
     );
-    let evs = wait_finished(&events, id);
+    let evs = wait_finished(&agent, &events, id);
     let (ok, reason) = finished(&evs, id);
     assert!(ok, "dry run: {reason}\n{evs:#?}");
     assert!(
@@ -128,7 +141,7 @@ fn tasks_run_against_the_real_brain() {
     // scripted model itself then stays in dry-run, a brain rule), while a
     // client without the proof is refused Drive outright.
     let id = agent.submit(Request::Text("hi".into()), opts(Mode::Drive)).unwrap();
-    let evs = wait_finished(&events, id);
+    let evs = wait_finished(&agent, &events, id);
     let (ok, reason) = finished(&evs, id);
     assert!(
         !ok && reason.starts_with("dry_run_only"),
@@ -137,7 +150,7 @@ fn tasks_run_against_the_real_brain() {
     let mut stranger = opts(Mode::Drive);
     stranger.owner_token = None;
     let id = agent.submit(Request::Text("hi".into()), stranger).unwrap();
-    let evs = wait_finished(&events, id);
+    let evs = wait_finished(&agent, &events, id);
     let (ok, reason) = finished(&evs, id);
     assert!(
         !ok && !reason.starts_with("dry_run_only"),
@@ -156,7 +169,7 @@ fn tasks_run_against_the_real_brain() {
         std::thread::sleep(Duration::from_millis(20));
     }
     drop(tx);
-    let evs = wait_finished(&events, id);
+    let evs = wait_finished(&agent, &events, id);
     let voice: Vec<_> = evs
         .iter()
         .filter(|e| match e {
@@ -179,7 +192,7 @@ fn tasks_run_against_the_real_brain() {
     // 4. Stop ends a running task.
     let id = agent.submit(Request::Text("hi".into()), opts(Mode::DryRun)).unwrap();
     agent.stop();
-    let evs = wait_finished(&events, id);
+    let evs = wait_finished(&agent, &events, id);
     assert_eq!(finished(&evs, id), (true, "已停止".into()));
 
     assert!(b.exited().is_none(), "the brain is still up");
@@ -189,12 +202,13 @@ fn tasks_run_against_the_real_brain() {
 
 /// A stand-in for LocModel's llama.cpp server: /v1/models and a streamed
 /// chat completion that answers with one `done` line.
-fn fake_locmodel() -> u16 {
+fn fake_locmodel(script_pending: Arc<std::sync::atomic::AtomicBool>) -> u16 {
     use std::io::{Read, Write};
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
     std::thread::spawn(move || {
         for conn in l.incoming().flatten() {
+            let script_pending = script_pending.clone();
             std::thread::spawn(move || {
                 let mut c = conn;
                 let mut buf = Vec::new();
@@ -229,7 +243,14 @@ fn fake_locmodel() -> u16 {
                         body.len()
                     );
                 } else {
-                    let chunk = serde_json::json!({"id":"x","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"say \"本机模型收到\"\ndone \"ok\"\n"}}]});
+                    let reply = if req.contains("MULTI_STEP_TEST")
+                        && script_pending.swap(false, std::sync::atomic::Ordering::SeqCst)
+                    {
+                        "press ctrl+return\npress ctrl+return\ndone \"ok\"\n"
+                    } else {
+                        "say \"本机模型收到\"\ndone \"ok\"\n"
+                    };
+                    let chunk = serde_json::json!({"id":"x","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":reply}}]});
                     let sse = format!("data: {chunk}\n\ndata: [DONE]\n\n");
                     let _ = write!(
                         c,
@@ -249,7 +270,10 @@ fn locmodel_is_found_and_plans() {
         eprintln!("skipped: set FREEFALL_PYTHON");
         return;
     }
-    let port = fake_locmodel();
+    // The brain can request another screenshot and a follow-up plan.
+    // Emit the two scripted commands only on the first turn of each task.
+    let script_pending = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let port = fake_locmodel(script_pending.clone());
     let dir = std::env::temp_dir().join(format!("ff-app-locmodel-{}", std::process::id()));
     let settings = Settings {
         base_url: format!("http://127.0.0.1:{port}/v1"),
@@ -275,7 +299,7 @@ fn locmodel_is_found_and_plans() {
             },
         )
         .unwrap();
-    let evs = wait_finished(&events, id);
+    let evs = wait_finished(&agent, &events, id);
     let (ok, reason) = finished(&evs, id);
     eprintln!("{evs:#?}");
     assert!(ok, "{reason}");
@@ -297,8 +321,39 @@ fn locmodel_is_found_and_plans() {
             },
         )
         .unwrap();
-    let evs = wait_finished(&events, id);
+    let evs = wait_finished(&agent, &events, id);
     assert!(finished(&evs, id).1.contains("未执行"), "{evs:#?}");
+
+    // The same two send shortcuts, always on fake input. A grant belongs
+    // to one task only. Declining the next task must stop before capture.
+    let mut ids = std::collections::HashSet::new();
+    for choice in [Approval::Allow, Approval::Deny, Approval::Stepwise] {
+        script_pending.store(true, std::sync::atomic::Ordering::SeqCst);
+        let id = agent.submit(Request::Text("MULTI_STEP_TEST".into()), TaskOptions {
+            brain_url: b.url.clone(),
+            owner_token: Some(b.token.clone()),
+            mode: Mode::Drive,
+            private: None,
+            drive_consent: true,
+            seconds: 40,
+        }).unwrap();
+        let events = finish_with(&agent, &events, id, choice);
+        let mut prompts = Vec::new();
+        let mut actions = 0;
+        for ev in &events {
+            match ev {
+                UiEvent::Confirm { id: i, task, confirm_id, .. } if *i == id => {
+                    assert!(ids.insert(confirm_id.clone()));
+                    prompts.push(*task);
+                }
+                UiEvent::Command { id: i, ok: true, line, .. } if *i == id && line.starts_with("press ") => actions += 1,
+                UiEvent::Label { id: i, .. } if *i == id => assert_ne!(choice, Approval::Deny),
+                _ => {}
+            }
+        }
+        assert_eq!(prompts, if choice == Approval::Stepwise { vec![true, false] } else { vec![true] }, "{events:#?}");
+        assert_eq!(actions, if choice == Approval::Allow { 2 } else { 0 }, "{events:#?}");
+    }
     drop(b);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -335,7 +390,7 @@ fn local_vision_drive_with_speech_enabled() {
             },
         )
         .unwrap();
-    let evs = wait_finished(&events, id);
+    let evs = wait_finished(&agent, &events, id);
     eprintln!("{evs:#?}");
     assert!(finished(&evs, id).0);
     assert!(
@@ -381,7 +436,7 @@ fn repeated_windows_capture() {
                 },
             )
             .unwrap();
-        let evs = wait_finished(&events, id);
+        let evs = wait_finished(&agent, &events, id);
         assert!(finished(&evs, id).0, "{evs:#?}");
         assert!(
             evs.iter()
