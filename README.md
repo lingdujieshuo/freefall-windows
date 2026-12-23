@@ -54,20 +54,33 @@
 
 需要 Windows 10 2004 或更高版本（Windows 11 推荐），WebView2 运行时（Windows 10/11 已自带）。
 
-### macOS（Apple 芯片，macOS 14+）
+### macOS 下载（Apple 芯片 M1/M2/M3/M4，macOS 14+）
 
-Mac 版是上游原生的 Swift 菜单栏应用（功能最完整：语音、指引绘图、接管、后台模式），本仓库给它加上了 **LocModel** 本机模型和与 Windows 版相同的大脑改进（本机模型关闭思考、Qwen3.5+ 坐标识别等）。在 Mac 上自己打包：
+在 [Releases](https://github.com/lingdujieshuo/freefall-windows/releases) 下载 `Freefall-<版本>-mac-arm64.dmg`。Mac 版是上游原生的菜单栏应用（语音、指引绘图、接管、后台模式），本仓库给它加上了 **LocModel** 本机模型和与 Windows 版相同的大脑改进。界面目前是英文。Intel Mac 不支持。
+
+**安装（Mac 版没有苹果签名，第一次要多一步）：**
+
+1. 双击 DMG，把 **Freefall** 拖进“应用程序”文件夹。
+2. 打开“终端”，粘贴下面这行并回车（去掉“从网上下载”的隔离标记，否则 macOS 会提示“已损坏，无法打开”）：
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Freefall.app
+   ```
+   不想用终端：先双击打开一次，被拦后去 **系统设置 → 隐私与安全性**，在底部点 **仍要打开**。
+3. 打开 Freefall（在屏幕右上角菜单栏）。按提示允许 **屏幕录制**、**辅助功能**、**麦克风** 权限；改完权限后退出 Freefall 再打开一次。
+4. 用本机模型：在 [LocModel](https://locmodel.com) 里启动一个能看图的模型，Freefall 设置 → Models 选 **LocModel**，模型名留 `local`（自动用 LocModel 正在跑的模型）。也可以选 OpenRouter、OpenAI、Claude、Gemini、DeepSeek 并填 Key。
+
+可用 `shasum -a 256 Freefall-*.dmg` 对照 Release 里的 `SHA256SUMS-mac.txt` 验证文件。
+
+**自己打包 Mac 版**（需要 Xcode 命令行工具 `xcode-select --install` 和 Python 3.11+）：
 
 ```bash
 git clone https://github.com/lingdujieshuo/freefall-windows
 cd freefall-windows
-bash build-mac.sh
+bash build-mac.sh --unsigned            # 生成 dist/Freefall-<版本>-mac-arm64.dmg
+bash build-mac.sh --unsigned --upload   # 同时上传到 GitHub Release（需要 gh auth login）
 ```
 
-需要 Xcode 命令行工具（`xcode-select --install`）和 Python 3.11+（`brew install python`）。生成 `dist/Freefall-<版本>-mac-arm64.dmg`，内置 Python 大脑，别的 Mac 打开即用。
-
-- 钥匙串里有 “Developer ID Application” 证书时自动签名；要公证，先 `xcrun notarytool store-credentials freefall` 存一次凭据，再 `FREEFALL_NOTARY_PROFILE=freefall bash build-mac.sh`。没有签名的 DMG 只能在本机运行。
-- 用 LocModel：在 LocModel 里启动一个能看图的模型，Freefall 设置 → Models 选 **LocModel**，模型名留 `local` 即可（自动用 LocModel 正在跑的模型）。
+不加 `--unsigned` 时，钥匙串里的 Developer ID 证书会自动用来签名；再设 `FREEFALL_NOTARY_PROFILE` 还会公证（见 `build-mac.sh` 开头的说明）。
 
 ## 快速上手
 
