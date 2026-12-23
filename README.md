@@ -56,7 +56,7 @@
 
 ### macOS 下载（Apple 芯片 M1/M2/M3/M4，macOS 14+）
 
-在 [Releases](https://github.com/lingdujieshuo/freefall-windows/releases) 下载 `Freefall-<版本>-mac-arm64.dmg`。Mac 版是上游原生的菜单栏应用（语音、指引绘图、接管、后台模式），本仓库给它加上了 **LocModel** 本机模型和与 Windows 版相同的大脑改进。界面目前是英文。Intel Mac 不支持。
+下载 **[Freefall-0.2.8-mac-arm64.dmg](https://github.com/lingdujieshuo/freefall-windows/releases/download/v0.2.8/Freefall-0.2.8-mac-arm64.dmg)**（[所有版本](https://github.com/lingdujieshuo/freefall-windows/releases)）。Mac 版是上游原生的菜单栏应用（语音、指引绘图、接管、后台模式），本仓库给它加上了 **LocModel** 本机模型和与 Windows 版相同的大脑改进。界面目前是英文。Intel Mac 不支持。
 
 **安装（Mac 版没有苹果签名，第一次要多一步）：**
 
