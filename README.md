@@ -54,6 +54,21 @@
 
 需要 Windows 10 2004 或更高版本（Windows 11 推荐），WebView2 运行时（Windows 10/11 已自带）。
 
+### macOS（Apple 芯片，macOS 14+）
+
+Mac 版是上游原生的 Swift 菜单栏应用（功能最完整：语音、指引绘图、接管、后台模式），本仓库给它加上了 **LocModel** 本机模型和与 Windows 版相同的大脑改进（本机模型关闭思考、Qwen3.5+ 坐标识别等）。在 Mac 上自己打包：
+
+```bash
+git clone https://github.com/lingdujieshuo/freefall-windows
+cd freefall-windows
+bash build-mac.sh
+```
+
+需要 Xcode 命令行工具（`xcode-select --install`）和 Python 3.11+（`brew install python`）。生成 `dist/Freefall-<版本>-mac-arm64.dmg`，内置 Python 大脑，别的 Mac 打开即用。
+
+- 钥匙串里有 “Developer ID Application” 证书时自动签名；要公证，先 `xcrun notarytool store-credentials freefall` 存一次凭据，再 `FREEFALL_NOTARY_PROFILE=freefall bash build-mac.sh`。没有签名的 DMG 只能在本机运行。
+- 用 LocModel：在 LocModel 里启动一个能看图的模型，Freefall 设置 → Models 选 **LocModel**，模型名留 `local` 即可（自动用 LocModel 正在跑的模型）。
+
 ## 快速上手
 
 1. 打开 Freefall，右上角 ⚙ 进入设置。
@@ -291,7 +306,8 @@ clients/windows-app/          ← 本仓库新增：Windows 托盘应用
 clients/core/     上游 Rust 共享核心（本仓库加了确认回调、浮层回调、音频上传、主人证明）
 clients/windows/  上游 Windows 后端
 src/freefall/     上游 Python 大脑
-app/              上游 macOS 应用（Swift）
+app/              上游 macOS 应用（Swift，本仓库加了 LocModel）
+build-mac.sh      macOS 一键打包 DMG
 ```
 
 ## 已知限制

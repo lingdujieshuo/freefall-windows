@@ -64,7 +64,7 @@ public enum Disclosure {
         var out: [String] = []
         func add(_ name: String?) { if let name, !out.contains(name) { out.append(name) } }
         add(plannerName(provider: provider, model: model))
-        if BrainLaunch.provider(named: provider).vendor == "ollama" { add(localServer(baseURL: localBaseURL)) }
+        if isSelfHosted(provider) { add(localServer(baseURL: localBaseURL)) }
         if !voiceLocal, let live = liveProvider, let vendor = live.split(separator: ":").first {
             add(company(vendor: String(vendor)))
         }
@@ -83,6 +83,12 @@ public enum Disclosure {
 
     /// The Local model's server when it is not on this Mac ("the Ollama
     /// server at gpu-box.lan"); nil for the default or a loopback address.
+    /// A model server the user runs (Ollama, LocModel): named only when it is
+    /// not on this Mac.
+    public static func isSelfHosted(_ provider: String) -> Bool {
+        ["ollama", "locmodel"].contains(BrainLaunch.provider(named: provider).vendor)
+    }
+
     public static func localServer(baseURL: String?) -> String? {
         guard let raw = baseURL?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
         guard let host = URL(string: raw)?.host, !host.isEmpty else { return "the Ollama server at \(raw)" }
@@ -149,7 +155,7 @@ public enum Disclosure {
     /// named as in `recipients`; for the Local model, its server when that is
     /// not on this Mac. nil: they stay on this Mac.
     public static func notesRecipient(provider: String, model: String?, localBaseURL: String?) -> String? {
-        if BrainLaunch.provider(named: provider).vendor == "ollama" { return localServer(baseURL: localBaseURL) }
+        if isSelfHosted(provider) { return localServer(baseURL: localBaseURL) }
         return plannerName(provider: provider, model: model)
     }
 

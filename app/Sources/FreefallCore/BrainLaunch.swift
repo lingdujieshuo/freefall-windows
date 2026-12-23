@@ -53,6 +53,10 @@ public enum BrainLaunch {
                  defaultModel: "deepseek-flash", keyHint: "platform.deepseek.com/api_keys"),
         Provider(name: "Local", vendor: "ollama", keyAccount: nil,
                  defaultModel: "qwen2.5vl:7b", keyHint: "Runs on this Mac with Ollama, no key needed"),
+        // LocModel (locmodel.com) runs llama.cpp on this Mac; "local" uses the
+        // model it serves now (the brain asks its /v1/models).
+        Provider(name: "LocModel", vendor: "locmodel", keyAccount: nil,
+                 defaultModel: "local", keyHint: "Runs on this Mac with LocModel (locmodel.com), no key needed"),
         Provider(name: ChatGPTPlan.providerName, vendor: "chatgpt", keyAccount: nil,
                  defaultModel: "default", keyHint: "Uses your own Codex CLI (codex login), no API key"),
         Provider(name: "Demo", vendor: "fake", keyAccount: nil,

@@ -496,7 +496,9 @@ final class AppState: ObservableObject {
     }
 
     /// Where the Local (Ollama) model runs, as the brain will read it.
-    var localBaseURL: String? { brainBaseURL(vendor: "ollama") }
+    var localBaseURL: String? {
+        brainBaseURL(vendor: BrainLaunch.provider(named: provider).vendor == "locmodel" ? "locmodel" : "ollama")
+    }
 
     /// A vendor's custom base URL as the brain will read it (environment, then
     /// its config file); nil for the company's own API. The onboarding key

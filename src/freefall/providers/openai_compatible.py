@@ -7,6 +7,8 @@ import os
 from typing import AsyncIterator, Sequence
 from urllib.parse import urlsplit
 
+import httpx
+
 from ..commands import model_space
 from ..config import _is_loopback
 from ..redact import redact_provider_text
@@ -148,9 +150,31 @@ def is_local_server(base_url: str) -> bool:
         return False
 
 
+def running_model(base_url: str, timeout: float = 2.0) -> str:
+    """The model a server on this computer serves (the first id of /models),
+    or "" when it does not answer. LocModel names it by its GGUF path, which
+    also tells the coordinate convention (Qwen3.5+: 0-1000)."""
+    if not is_local_server(base_url):
+        return ""
+    try:
+        r = httpx.get(f"{base_url.rstrip('/')}/models", timeout=timeout, trust_env=False)
+        r.raise_for_status()
+        data = r.json()
+        for m in (data.get("data") or []) + (data.get("models") or []):
+            mid = m.get("id") or m.get("model") or m.get("name")
+            if isinstance(mid, str) and mid.strip():
+                return mid.strip()
+    except Exception:
+        return ""
+    return ""
+
+
 def create(model: str, config, vendor: str = "openai-compatible") -> OpenAICompatibleProvider:
     key_vendor = vendor if vendor in config.key_envs else "openai-compatible"
     base_url = config.base_url(vendor)
+    if vendor == "locmodel" and model.strip().lower() in ("", "local", "auto"):
+        # "locmodel:local": whatever model LocModel runs now.
+        model = running_model(base_url) or "local"
     ollama = is_ollama(vendor, base_url)
     think_off = ollama and not config.ollama_think(model)
     local_think_off = (
